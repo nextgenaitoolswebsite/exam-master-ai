@@ -2,11 +2,16 @@
 // All API credentials are stored securely on the backend - never exposed to the client
 
 import type {
+  User,
+  AuthResponse,
+  LoginRequest,
+  RegisterRequest,
+  ForgotPasswordRequest,
+  ResetPasswordRequest,
   PaginatedResponse,
   ApiError,
   Examination,
   Question,
-  SubQuestion,
   Student,
   AnswerSheet,
   AnswerSheetPage,
@@ -18,45 +23,120 @@ import type {
   FinalResult,
   Notification,
   AuditLog,
+  Organization,
+  Membership,
 } from "@/types";
 
-const API_BASE_URL = "/api";
-
-type Workspace = { organization: { id: string; name: string; role: string } | null };
-
-type QuestionInput = Omit<Question, "id" | "created_at" | "updated_at" | "subquestions"> & {
-  subquestions?: Pick<SubQuestion, "sub_question_label" | "sub_question_text" | "max_marks">[];
-};
+const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:3000/api";
 
 class ApiClient {
+  private token: string | null = null;
+
+  setToken(token: string | null) {
+    this.token = token;
+    if (token) {
+      localStorage.setItem("exammaster_token", token);
+    } else {
+      localStorage.removeItem("exammaster_token");
+    }
+  }
+
+  getToken(): string | null {
+    if (this.token) return this.token;
+    if (typeof window !== "undefined") {
+      this.token = localStorage.getItem("exammaster_token");
+    }
+    return this.token;
+  }
+
   private async request<T>(
     endpoint: string,
     options: RequestInit = {}
   ): Promise<T> {
     const url = `${API_BASE_URL}${endpoint}`;
-    const headers = new Headers(options.headers);
-    if (typeof options.body === "string" && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-    let response: Response;
-    try {
-      response = await fetch(url, { ...options, headers });
-    } catch {
-      throw new Error("Could not reach the ExamMaster service. Check your connection and try again.");
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      ...options.headers,
+    };
+
+    const token = this.getToken();
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
     }
-    const json = response.headers.get("Content-Type")?.includes("application/json");
+
+    const response = await fetch(url, {
+      ...options,
+      headers,
+    });
+
     if (!response.ok) {
-      const failure: ApiError | undefined = json ? await response.json().catch(() => undefined) : undefined;
-      throw new Error(failure?.message || `The ExamMaster service returned an error (${response.status}).`);
+      const errorData: ApiError = await response.json().catch(() => ({
+        message: "An error occurred",
+        status_code: response.status,
+      }));
+      throw new Error(errorData.message || "An error occurred");
     }
-    if (!json) throw new Error("The ExamMaster API is not connected or returned an unexpected response.");
+
     return response.json();
   }
 
-  getWorkspace() {
-    return this.request<Workspace>("/workspace");
+  // Auth
+  async login(data: LoginRequest): Promise<AuthResponse> {
+    return this.request<AuthResponse>("/auth/login", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
   }
 
-  createWorkspace(name: string) {
-    return this.request<Workspace>("/workspace", { method: "POST", body: JSON.stringify({ name }) });
+  async register(data: RegisterRequest): Promise<AuthResponse> {
+    return this.request<AuthResponse>("/auth/register", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async forgotPassword(data: ForgotPasswordRequest): Promise<{ message: string }> {
+    return this.request<{ message: string }>("/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async resetPassword(data: ResetPasswordRequest): Promise<{ message: string }> {
+    return this.request<{ message: string }>("/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async getProfile(): Promise<User> {
+    return this.request<User>("/auth/profile");
+  }
+
+  async updateProfile(data: Partial<User>): Promise<User> {
+    return this.request<User>("/auth/profile", {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async changePassword(data: {
+    current_password: string;
+    new_password: string;
+  }): Promise<{ message: string }> {
+    return this.request<{ message: string }>("/auth/change-password", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  // Organizations
+  async getOrganizations(): Promise<Organization[]> {
+    return this.request<Organization[]>("/organizations");
+  }
+
+  async getMemberships(): Promise<Membership[]> {
+    return this.request<Membership[]>("/memberships");
   }
 
   // Examinations
@@ -82,7 +162,7 @@ class ApiClient {
     return this.request<Examination>(`/examinations/${id}`);
   }
 
-  async createExamination(data: Omit<Examination, "id" | "created_at" | "updated_at" | "organization_id" | "created_by" | "is_published">): Promise<Examination> {
+  async createExamination(data: Omit<Examination, "id" | "created_at" | "updated_at">): Promise<Examination> {
     return this.request<Examination>("/examinations", {
       method: "POST",
       body: JSON.stringify(data),
@@ -107,14 +187,14 @@ class ApiClient {
     return this.request<Question[]>(`/examinations/${examinationId}/questions`);
   }
 
-  async createQuestion(data: QuestionInput): Promise<Question> {
+  async createQuestion(data: Omit<Question, "id" | "created_at" | "updated_at">): Promise<Question> {
     return this.request<Question>("/questions", {
       method: "POST",
       body: JSON.stringify(data),
     });
   }
 
-  async updateQuestion(id: string, data: Partial<QuestionInput>): Promise<Question> {
+  async updateQuestion(id: string, data: Partial<Question>): Promise<Question> {
     return this.request<Question>(`/questions/${id}`, {
       method: "PATCH",
       body: JSON.stringify(data),
@@ -142,7 +222,7 @@ class ApiClient {
     );
   }
 
-  async createStudent(data: Omit<Student, "id" | "created_at" | "updated_at" | "organization_id">): Promise<Student> {
+  async createStudent(data: Omit<Student, "id" | "created_at" | "updated_at">): Promise<Student> {
     return this.request<Student>("/students", {
       method: "POST",
       body: JSON.stringify(data),
@@ -185,16 +265,23 @@ class ApiClient {
     return this.request<AnswerSheet>(`/answer-sheets/${id}`);
   }
 
-  async uploadAnswerSheet(data: { examination_id: string; student_id: string; files: File[] }) {
-    const form = new FormData();
-    form.append("examination_id", data.examination_id);
-    form.append("student_id", data.student_id);
-    for (const file of data.files) form.append("files", file);
-    return this.request<{ id: string; status: "uploaded"; total_pages: number }>("/uploads/answer-sheets", { method: "POST", body: form });
-  }
-
-  getUploadedSheets() {
-    return this.request<{ id: string; status: string; examination_name: string; student_name: string; roll_number: string; pages: { id: string; number: number }[] }[]>("/uploads/answer-sheets");
+  async uploadAnswerSheet(data: {
+    examination_id: string;
+    student_id: string;
+    files: FileList;
+  }): Promise<AnswerSheet> {
+    const formData = new FormData();
+    formData.append("examination_id", data.examination_id);
+    formData.append("student_id", data.student_id);
+    for (let i = 0; i < data.files.length; i++) {
+      formData.append("files", data.files[i]);
+    }
+    const token = this.getToken();
+    return this.request<AnswerSheet>("/answer-sheets/upload", {
+      method: "POST",
+      body: formData,
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    } as RequestInit);
   }
 
   async updateAnswerSheetStatus(
