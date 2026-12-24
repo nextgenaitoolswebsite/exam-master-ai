@@ -1,64 +1,467 @@
-import type { Examination, Student, QuestionType, AnswerSheet, PaginatedResponse, User } from '@/types';
+// API Client for ExamMaster AI
+// All API credentials are stored securely on the backend - never exposed to the client
 
-export class ApiFailure extends Error {
-  constructor(public status: number, message: string) { super(message); }
+import type {
+  User,
+  AuthResponse,
+  LoginRequest,
+  RegisterRequest,
+  ForgotPasswordRequest,
+  ResetPasswordRequest,
+  PaginatedResponse,
+  ApiError,
+  Examination,
+  Question,
+  Student,
+  AnswerSheet,
+  AnswerSheetPage,
+  OCRResult,
+  QuestionAnswerMapping,
+  GradingJob,
+  QuestionEvaluation,
+  TeacherReview,
+  FinalResult,
+  Notification,
+  AuditLog,
+  Organization,
+  Membership,
+} from "@/types";
+
+const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:3000/api";
+
+class ApiClient {
+  private token: string | null = null;
+
+  setToken(token: string | null) {
+    this.token = token;
+    if (token) {
+      localStorage.setItem("exammaster_token", token);
+    } else {
+      localStorage.removeItem("exammaster_token");
+    }
+  }
+
+  getToken(): string | null {
+    if (this.token) return this.token;
+    if (typeof window !== "undefined") {
+      this.token = localStorage.getItem("exammaster_token");
+    }
+    return this.token;
+  }
+
+  private async request<T>(
+    endpoint: string,
+    options: RequestInit = {}
+  ): Promise<T> {
+    const url = `${API_BASE_URL}${endpoint}`;
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      ...options.headers,
+    };
+
+    const token = this.getToken();
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+    }
+
+    const response = await fetch(url, {
+      ...options,
+      headers,
+    });
+
+    if (!response.ok) {
+      const errorData: ApiError = await response.json().catch(() => ({
+        message: "An error occurred",
+        status_code: response.status,
+      }));
+      throw new Error(errorData.message || "An error occurred");
+    }
+
+    return response.json();
+  }
+
+  // Auth
+  async login(data: LoginRequest): Promise<AuthResponse> {
+    return this.request<AuthResponse>("/auth/login", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async register(data: RegisterRequest): Promise<AuthResponse> {
+    return this.request<AuthResponse>("/auth/register", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async forgotPassword(data: ForgotPasswordRequest): Promise<{ message: string }> {
+    return this.request<{ message: string }>("/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async resetPassword(data: ResetPasswordRequest): Promise<{ message: string }> {
+    return this.request<{ message: string }>("/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async getProfile(): Promise<User> {
+    return this.request<User>("/auth/profile");
+  }
+
+  async updateProfile(data: Partial<User>): Promise<User> {
+    return this.request<User>("/auth/profile", {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async changePassword(data: {
+    current_password: string;
+    new_password: string;
+  }): Promise<{ message: string }> {
+    return this.request<{ message: string }>("/auth/change-password", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  // Organizations
+  async getOrganizations(): Promise<Organization[]> {
+    return this.request<Organization[]>("/organizations");
+  }
+
+  async getMemberships(): Promise<Membership[]> {
+    return this.request<Membership[]>("/memberships");
+  }
+
+  // Examinations
+  async getExaminations(params?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    subject?: string;
+    status?: string;
+  }): Promise<PaginatedResponse<Examination>> {
+    const searchParams = new URLSearchParams();
+    if (params?.page) searchParams.set("page", String(params.page));
+    if (params?.limit) searchParams.set("limit", String(params.limit));
+    if (params?.search) searchParams.set("search", params.search);
+    if (params?.subject) searchParams.set("subject", params.subject);
+    if (params?.status) searchParams.set("status", params.status);
+    return this.request<PaginatedResponse<Examination>>(
+      `/examinations?${searchParams.toString()}`
+    );
+  }
+
+  async getExamination(id: string): Promise<Examination> {
+    return this.request<Examination>(`/examinations/${id}`);
+  }
+
+  async createExamination(data: Omit<Examination, "id" | "created_at" | "updated_at">): Promise<Examination> {
+    return this.request<Examination>("/examinations", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async updateExamination(id: string, data: Partial<Examination>): Promise<Examination> {
+    return this.request<Examination>(`/examinations/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deleteExamination(id: string): Promise<{ message: string }> {
+    return this.request<{ message: string }>(`/examinations/${id}`, {
+      method: "DELETE",
+    });
+  }
+
+  // Questions
+  async getQuestions(examinationId: string): Promise<Question[]> {
+    return this.request<Question[]>(`/examinations/${examinationId}/questions`);
+  }
+
+  async createQuestion(data: Omit<Question, "id" | "created_at" | "updated_at">): Promise<Question> {
+    return this.request<Question>("/questions", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async updateQuestion(id: string, data: Partial<Question>): Promise<Question> {
+    return this.request<Question>(`/questions/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deleteQuestion(id: string): Promise<{ message: string }> {
+    return this.request<{ message: string }>(`/questions/${id}`, {
+      method: "DELETE",
+    });
+  }
+
+  // Students
+  async getStudents(params?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+  }): Promise<PaginatedResponse<Student>> {
+    const searchParams = new URLSearchParams();
+    if (params?.page) searchParams.set("page", String(params.page));
+    if (params?.limit) searchParams.set("limit", String(params.limit));
+    if (params?.search) searchParams.set("search", params.search);
+    return this.request<PaginatedResponse<Student>>(
+      `/students?${searchParams.toString()}`
+    );
+  }
+
+  async createStudent(data: Omit<Student, "id" | "created_at" | "updated_at">): Promise<Student> {
+    return this.request<Student>("/students", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async updateStudent(id: string, data: Partial<Student>): Promise<Student> {
+    return this.request<Student>(`/students/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deleteStudent(id: string): Promise<{ message: string }> {
+    return this.request<{ message: string }>(`/students/${id}`, {
+      method: "DELETE",
+    });
+  }
+
+  // Answer Sheets
+  async getAnswerSheets(params?: {
+    page?: number;
+    limit?: number;
+    examination_id?: string;
+    student_id?: string;
+    status?: string;
+  }): Promise<PaginatedResponse<AnswerSheet>> {
+    const searchParams = new URLSearchParams();
+    if (params?.page) searchParams.set("page", String(params.page));
+    if (params?.limit) searchParams.set("limit", String(params.limit));
+    if (params?.examination_id) searchParams.set("examination_id", params.examination_id);
+    if (params?.student_id) searchParams.set("student_id", params.student_id);
+    if (params?.status) searchParams.set("status", params.status);
+    return this.request<PaginatedResponse<AnswerSheet>>(
+      `/answer-sheets?${searchParams.toString()}`
+    );
+  }
+
+  async getAnswerSheet(id: string): Promise<AnswerSheet> {
+    return this.request<AnswerSheet>(`/answer-sheets/${id}`);
+  }
+
+  async uploadAnswerSheet(data: {
+    examination_id: string;
+    student_id: string;
+    files: FileList;
+  }): Promise<AnswerSheet> {
+    const formData = new FormData();
+    formData.append("examination_id", data.examination_id);
+    formData.append("student_id", data.student_id);
+    for (let i = 0; i < data.files.length; i++) {
+      formData.append("files", data.files[i]);
+    }
+    const token = this.getToken();
+    return this.request<AnswerSheet>("/answer-sheets/upload", {
+      method: "POST",
+      body: formData,
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    } as RequestInit);
+  }
+
+  async updateAnswerSheetStatus(
+    id: string,
+    status: string
+  ): Promise<AnswerSheet> {
+    return this.request<AnswerSheet>(`/answer-sheets/${id}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
+    });
+  }
+
+  // OCR
+  async getOCRResults(answerSheetId: string): Promise<OCRResult[]> {
+    return this.request<OCRResult[]>(`/answer-sheets/${answerSheetId}/ocr`);
+  }
+
+  async correctOCRText(
+    pageId: string,
+    correctedText: string
+  ): Promise<OCRResult> {
+    return this.request<OCRResult>(`/ocr/pages/${pageId}/correct`, {
+      method: "POST",
+      body: JSON.stringify({ corrected_text: correctedText }),
+    });
+  }
+
+  // Question-Answer Mapping
+  async getMappings(answerSheetId: string): Promise<QuestionAnswerMapping[]> {
+    return this.request<QuestionAnswerMapping[]>(
+      `/answer-sheets/${answerSheetId}/mappings`
+    );
+  }
+
+  async correctMapping(
+    mappingId: string,
+    questionId: string,
+    subQuestionId?: string
+  ): Promise<QuestionAnswerMapping> {
+    return this.request<QuestionAnswerMapping>(
+      `/mappings/${mappingId}/correct`,
+      {
+        method: "POST",
+        body: JSON.stringify({ question_id: questionId, sub_question_id: subQuestionId }),
+      }
+    );
+  }
+
+  // Grading
+  async getGradingJobs(params?: {
+    page?: number;
+    limit?: number;
+    status?: string;
+  }): Promise<PaginatedResponse<GradingJob>> {
+    const searchParams = new URLSearchParams();
+    if (params?.page) searchParams.set("page", String(params.page));
+    if (params?.limit) searchParams.set("limit", String(params.limit));
+    if (params?.status) searchParams.set("status", params.status);
+    return this.request<PaginatedResponse<GradingJob>>(
+      `/grading-jobs?${searchParams.toString()}`
+    );
+  }
+
+  async startGrading(answerSheetId: string): Promise<GradingJob> {
+    return this.request<GradingJob>(`/grading-jobs`, {
+      method: "POST",
+      body: JSON.stringify({ answer_sheet_id: answerSheetId }),
+    });
+  }
+
+  async getEvaluations(gradingJobId: string): Promise<QuestionEvaluation[]> {
+    return this.request<QuestionEvaluation[]>(
+      `/grading-jobs/${gradingJobId}/evaluations`
+    );
+  }
+
+  // Teacher Review
+  async getTeacherReviews(params?: {
+    page?: number;
+    limit?: number;
+    status?: string;
+  }): Promise<PaginatedResponse<TeacherReview>> {
+    const searchParams = new URLSearchParams();
+    if (params?.page) searchParams.set("page", String(params.page));
+    if (params?.limit) searchParams.set("limit", String(params.limit));
+    if (params?.status) searchParams.set("status", params.status);
+    return this.request<PaginatedResponse<TeacherReview>>(
+      `/teacher-reviews?${searchParams.toString()}`
+    );
+  }
+
+  async submitTeacherReview(data: {
+    question_evaluation_id: string;
+    revised_awarded_marks: number;
+    teacher_comments?: string;
+    action: "approved" | "marks_changed" | "rejected" | "re_evaluation_requested";
+  }): Promise<TeacherReview> {
+    return this.request<TeacherReview>("/teacher-reviews", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  // Final Results
+  async getFinalResults(params?: {
+    page?: number;
+    limit?: number;
+    examination_id?: string;
+    student_id?: string;
+  }): Promise<PaginatedResponse<FinalResult>> {
+    const searchParams = new URLSearchParams();
+    if (params?.page) searchParams.set("page", String(params.page));
+    if (params?.limit) searchParams.set("limit", String(params.limit));
+    if (params?.examination_id) searchParams.set("examination_id", params.examination_id);
+    if (params?.student_id) searchParams.set("student_id", params.student_id);
+    return this.request<PaginatedResponse<FinalResult>>(
+      `/final-results?${searchParams.toString()}`
+    );
+  }
+
+  async generateMarksheet(
+    answerSheetId: string
+  ): Promise<{ pdf_url: string; excel_url: string }> {
+    return this.request<{ pdf_url: string; excel_url: string }>(
+      `/final-results/${answerSheetId}/marksheet`,
+      { method: "POST" }
+    );
+  }
+
+  // Notifications
+  async getNotifications(params?: {
+    page?: number;
+    limit?: number;
+    unread_only?: boolean;
+  }): Promise<PaginatedResponse<Notification>> {
+    const searchParams = new URLSearchParams();
+    if (params?.page) searchParams.set("page", String(params.page));
+    if (params?.limit) searchParams.set("limit", String(params.limit));
+    if (params?.unread_only) searchParams.set("unread_only", "true");
+    return this.request<PaginatedResponse<Notification>>(
+      `/notifications?${searchParams.toString()}`
+    );
+  }
+
+  async markNotificationRead(id: string): Promise<Notification> {
+    return this.request<Notification>(`/notifications/${id}/read`, {
+      method: "PATCH",
+    });
+  }
+
+  // Audit Logs
+  async getAuditLogs(params?: {
+    page?: number;
+    limit?: number;
+    user_id?: string;
+    entity_type?: string;
+  }): Promise<PaginatedResponse<AuditLog>> {
+    const searchParams = new URLSearchParams();
+    if (params?.page) searchParams.set("page", String(params.page));
+    if (params?.limit) searchParams.set("limit", String(params.limit));
+    if (params?.user_id) searchParams.set("user_id", params.user_id);
+    if (params?.entity_type) searchParams.set("entity_type", params.entity_type);
+    return this.request<PaginatedResponse<AuditLog>>(
+      `/audit-logs?${searchParams.toString()}`
+    );
+  }
+
+  // Dashboard stats
+  async getDashboardStats(): Promise<{
+    total_examinations: number;
+    total_students: number;
+    pending_sheets: number;
+    completed_evaluations: number;
+    pending_reviews: number;
+    recent_examinations: Examination[];
+    recent_activities: AuditLog[];
+    evaluation_progress: { label: string; value: number }[];
+  }> {
+    return this.request("/dashboard/stats");
+  }
 }
 
-async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
-  const form = body instanceof FormData;
-  const response = await fetch(`/api/${path}`, { method, credentials: 'same-origin', headers: body && !form ? { 'Content-Type': 'application/json' } : undefined, body: body === undefined ? undefined : form ? body : JSON.stringify(body) });
-  const data = await response.json().catch(() => null);
-  if (!response.ok || data === null) throw new ApiFailure(response.status, data?.statusMessage || data?.message || (response.ok ? 'The server did not return application data.' : `Request failed (${response.status}).`));
-  return data as T;
-}
-function list(path: string, options: { search?: string; page?: number; limit?: number } = {}) {
-  const params = new URLSearchParams({ page: String(options.page ?? 1), limit: String(options.limit ?? 25), search: options.search ?? '' });
-  return `${path}?${params}`;
-}
-export type ExamInput = Omit<Examination, 'id' | 'created_at' | 'updated_at' | 'organization_id' | 'created_by' | 'is_published'>;
-export type StudentInput = Pick<Student, 'name' | 'roll_number' | 'class_grade' | 'section'>;
-export type QuestionInput = { examination_id: string; question_number: number; question_text: string; question_type: QuestionType; max_marks: number; correct_answer: string; marking_rubric: string; alternatives: string; partial_marking_rules: string; subquestions: { sub_question_label: string; sub_question_text: string; max_marks: number; correct_answer: string }[] };
-export type QuestionRecord = QuestionInput & { id: string };
-export type ScanRecord = AnswerSheet & { exam_name: string; student_name: string };
-export type SheetDetail = ScanRecord & { pages: { id: string; page_number: number; media_type: string; url: string }[] };
-export type PageText = { page_id: string; page_number: number; text: string; confidence: number | null };
-export type Suggestion = { awarded_marks: number; explanation: string; evidence: string[]; correct_concepts: string[]; missing_concepts: string[]; mistakes: string[]; confidence: number; needs_teacher_review: boolean };
-export type FinalMarks = { total: number; maximum: number; percentage: number; pass: boolean; marks: Record<string, number>; comments: string; approved_at: string };
-export type ReviewData = { version: number; status: string; page_ocr: PageText[]; question_answers: Record<string, string>; provisional: Record<string, Suggestion>; final_result: FinalMarks | null; working: boolean; last_error: string | null; suggestions?: Record<string, string> };
-export type Activity = { id: string; action: string; created_at: string; answer_sheet_id: string };
-export type Stats = { total_examinations: number; total_students: number; pending_sheets: number; completed_evaluations: number; pending_reviews: number; recent_examinations: Examination[]; recent_activities: Activity[]; evaluation_progress: { label: string; value: number }[] };
-
-export const api = {
-  getProfile: () => request<User>('me'),
-  createWorkspace: (name: string) => request('workspace', 'POST', { name }),
-  getExaminations: (options?: Parameters<typeof list>[1]) => request<PaginatedResponse<Examination>>(list('examinations', options)),
-  getExamination: (id: string) => request<Examination>(`examinations/${id}`),
-  createExamination: (body: ExamInput) => request<Examination>('examinations', 'POST', body),
-  updateExamination: (id: string, body: ExamInput) => request<Examination>(`examinations/${id}`, 'PATCH', body),
-  deleteExamination: (id: string) => request(`examinations/${id}`, 'DELETE'),
-  getQuestions: (id: string) => request<QuestionRecord[]>(`examinations/${id}/questions`),
-  createQuestion: (body: QuestionInput) => request<QuestionRecord>('questions', 'POST', body),
-  updateQuestion: (id: string, body: QuestionInput) => request<QuestionRecord>(`questions/${id}`, 'PATCH', body),
-  deleteQuestion: (id: string) => request(`questions/${id}`, 'DELETE'),
-  getStudents: (options?: Parameters<typeof list>[1]) => request<PaginatedResponse<Student>>(list('students', options)),
-  createStudent: (body: StudentInput) => request<Student>('students', 'POST', body),
-  updateStudent: (id: string, body: StudentInput) => request<Student>(`students/${id}`, 'PATCH', body),
-  deleteStudent: (id: string) => request(`students/${id}`, 'DELETE'),
-  getAnswerSheets: (options?: Parameters<typeof list>[1] & { student?: string; status?: string }) => request<PaginatedResponse<ScanRecord>>(`${list('answer-sheets', options)}${options?.student ? `&student_id=${encodeURIComponent(options.student)}` : ''}${options?.status ? `&status=${encodeURIComponent(options.status)}` : ''}`),
-  getAnswerSheet: (id: string) => request<SheetDetail>(`answer-sheets/${id}`),
-  uploadAnswerSheet: (form: FormData) => request<AnswerSheet>('answer-sheets/upload', 'POST', form),
-  getDashboardStats: () => request<Stats>('dashboard/stats'),
-  getReview: (id: string) => request<ReviewData>(`sheet-reviews/${id}`),
-  reviewAction: (id: string, action: string, body: unknown) => request<ReviewData>(`sheet-reviews/${id}/${action}`, 'POST', body),
-  getActivity: () => request<Activity[]>('activity'),
-  // AI provider settings
-  getAIProviderSettings: () => request<any[]>('ai-provider-settings'),
-  createAIProviderSettings: (body: any) => request<any>('ai-provider-settings', 'POST', body),
-  updateAIProviderSettings: (id: string, body: any) => request<any>(`ai-provider-settings/${id}`, 'PATCH', body),
-  // Grading preferences
-  getGradingPreferences: () => request<any[]>('grading-preferences'),
-  createGradingPreferences: (body: any) => request<any>('grading-preferences', 'POST', body),
-  updateGradingPreferences: (id: string, body: any) => request<any>(`grading-preferences/${id}`, 'PATCH', body),
-  // Usage records
-  getUsageRecords: () => request<any[]>('usage-records'),
-};
+export const api = new ApiClient();

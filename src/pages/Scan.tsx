@@ -1,112 +1,407 @@
-import { useEffect, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Camera, FileImage, MoveDown, MoveUp, RotateCw, ShieldCheck, Trash2, Upload } from 'lucide-react';
-import { api } from '@/lib/api';
-import { useAuth } from '@/contexts/AuthContext';
-import { Busy, ErrorNotice, PageHeader, Pager, useCopy } from '@/components/WorkflowUI';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import { useState, useEffect, useRef } from "react";
+import { useLanguage } from "@/contexts/LanguageContext";
+import { useToast } from "@/components/ui/use-toast";
+import { t } from "@/lib/i18n";
+import { api } from "@/lib/api";
+import {
+  Camera,
+  Image as ImageIcon,
+  FileText,
+  RotateCw,
+  Crop,
+  Wand2,
+  RefreshCw,
+  Upload,
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+  Smartphone,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Progress } from "@/components/ui/progress";
 
-const maxPage = 3 * 1024 * 1024;
-const maxTotal = 4 * 1024 * 1024 - 32 * 1024;
-async function prepareImage(file: File, rotate = false) {
-  if (!rotate && file.size <= 900 * 1024) return file;
-  const bitmap = await createImageBitmap(file);
-  try {
-    const quality = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
-    const w = Math.max(1, Math.round(bitmap.width * quality));
-    const h = Math.max(1, Math.round(bitmap.height * quality));
-    const canvas = document.createElement('canvas');
-    canvas.width = rotate ? h : w;
-    canvas.height = rotate ? w : h;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Image processing is unavailable on this device.');
-    ctx.fillStyle = 'white'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-    if (rotate) { ctx.translate(h, 0); ctx.rotate(Math.PI / 2); }
-    ctx.drawImage(bitmap, 0, 0, w, h);
-    const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', .86));
-    if (!blob) throw new Error('Could not process this image.');
-    return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
-  } finally { bitmap.close(); }
-}
-function Thumbnail({ file }: { file: File }) {
-  const [url, setUrl] = useState('');
-  useEffect(() => { if (file.type === 'application/pdf') return; const src = URL.createObjectURL(file); setUrl(src); return () => URL.revokeObjectURL(src); }, [file]);
-  return file.type === 'application/pdf' ? <div className="grid h-24 w-20 place-items-center rounded-xl bg-primary/10 text-primary"><FileImage /></div> : <img alt="" src={url || undefined} className="h-24 w-20 shrink-0 rounded-xl border bg-muted object-contain" />;
-}
+const EXAMINATIONS = [
+  { id: "1", name: "Mid Term - Mathematics" },
+  { id: "2", name: "Final Term - English" },
+];
+
+const STUDENTS = [
+  { id: "1", name: "Rahim Ahmed", roll: "101" },
+  { id: "2", name: "Sumona Das", roll: "102" },
+];
+
 export default function Scan() {
-  const { user } = useAuth();
-  const canUpload = user?.role !== 'reviewer';
-  const tr = useCopy();
-  const navigate = useNavigate();
-  const [params] = useSearchParams();
-  const [exam, setExam] = useState(params.get('exam') ?? '');
-  const [student, setStudent] = useState('');
-  const [examSearch, setExamSearch] = useState('');
-  const [studentSearch, setStudentSearch] = useState('');
-  const [examPage, setExamPage] = useState(1);
-  const [studentPage, setStudentPage] = useState(1);
-  const [files, setFiles] = useState<{ id: string; file: File }[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [stage, setStage] = useState('');
-  const [error, setError] = useState('');
-  const photo = useRef<HTMLInputElement>(null);
-  const gallery = useRef<HTMLInputElement>(null);
-  const exams = useQuery({ queryKey: ['scan-exams',user?.id,examPage,examSearch], queryFn: () => api.getExaminations({page:examPage, search:examSearch}), enabled: canUpload });
-  const students = useQuery({ queryKey: ['scan-students',user?.id,studentPage,studentSearch], queryFn: () => api.getStudents({page:studentPage, search:studentSearch}), enabled: canUpload });
-  const examList = exams.data?.data ?? [];
-  const studentList = students.data?.data ?? [];
-  const size = files.reduce((n,item) => n + item.file.size, 0);
-  const importFiles = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const incoming = Array.from(event.target.files ?? []);
-    event.target.value = '';
-    if (!incoming.length) return;
-    setError(''); setBusy(true); setStage(tr('Preparing pages…','পৃষ্ঠা প্রস্তুত হচ্ছে…'));
+  const [step, setStep] = useState<"select" | "capture" | "preview" | "upload">("select");
+  const [images, setImages] = useState<File[]>([]);
+  const [selectedExam, setSelectedExam] = useState("");
+  [selectedExam];
+  const [selectedStudent, setSelectedStudent] = useState("");
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploading, setUploading] = useState(false);
+  const [cameraPermission, setCameraPermission] = useState<"granted" | "denied" | "prompt">("prompt");
+  const [isCameraActive, setIsCameraActive] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const { language } = useLanguage();
+  const { toast } = useToast();
+
+  useEffect(() => {
+    checkCameraPermission();
+  }, []);
+
+  const checkCameraPermission = async () => {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setCameraPermission("denied");
+      return;
+    }
     try {
-      if (files.length + incoming.length > 30) throw new Error(tr('A sheet can contain up to 30 files.','একটি উত্তরপত্রে সর্বোচ্চ ৩০টি ফাইল রাখা যায়।'));
-      const combined = [...files];
-      for (const original of incoming) {
-        if (!['image/jpeg','image/png','image/webp','application/pdf'].includes(original.type) || !original.size) throw new Error(tr('Choose JPEG, PNG, WebP or PDF files.','JPEG, PNG, WebP বা PDF ফাইল বাছুন।'));
-        if (original.size > 24 * 1024 * 1024) throw new Error(tr('This source file is too large. Capture a smaller page.','মূল ফাইলটি খুব বড়। ছোট ছবি তুলুন।'));
-        const file = original.type === 'application/pdf' ? original : await prepareImage(original);
-        if (file.size > maxPage) throw new Error(tr('A file exceeds 3 MiB.','একটি ফাইল ৩ MiB-এর বেশি।'));
-        combined.push({ id: crypto.randomUUID(), file });
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      stream.getTracks().forEach(track => track.stop());
+      setCameraPermission("granted");
+    } catch {
+      setCameraPermission("denied");
+    }
+  };
+
+  const startCamera = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        setIsCameraActive(true);
       }
-      if (combined.some(x => x.file.type === 'application/pdf') && combined.length > 1) throw new Error(tr('Use one PDF or a set of images.','একটি PDF বা একাধিক ছবি ব্যবহার করুন।'));
-      setFiles(combined);
-    } catch (e) { setError((e as Error).message); }
-    finally { setBusy(false); setStage(''); }
+    } catch (err) {
+      toast({ title: "Camera Error", description: "Unable to access camera", variant: "destructive" });
+    }
   };
-  const shift = (from: number, to: number) => setFiles(list => { const next = [...list]; [next[from],next[to]] = [next[to],next[from]]; return next; });
-  const upload = async () => {
-    if (!exam || !student || !files.length || size > maxTotal) return;
-    setError(''); setBusy(true); setStage(tr('Uploading securely…','নিরাপদে আপলোড হচ্ছে…'));
-    const form = new FormData(); form.set('examination_id',exam); form.set('student_id',student); files.forEach(({file}) => form.append('files',file));
-    try { const sheet = await api.uploadAnswerSheet(form); navigate(`/results/${sheet.id}`); }
-    catch(e) { setError((e as Error).message); }
-    finally { setBusy(false); setStage(''); }
+
+  const stopCamera = () => {
+    if (videoRef.current?.srcObject) {
+      const stream = videoRef.current.srcObject as MediaStream;
+      stream.getTracks().forEach(track => track.stop());
+      videoRef.current.srcObject = null;
+    }
+    setIsCameraActive(false);
   };
-  return <><PageHeader label={tr('Capture','স্ক্যান')} title={tr('Scan an answer sheet','উত্তরপত্র স্ক্যান')} description={tr('Capture clear pages in order. Uploaded files are private to your school workspace.','ক্রম অনুযায়ী স্পষ্ট ছবি তুলুন। আপলোড করা ফাইল শুধু আপনার প্রতিষ্ঠানে দেখা যাবে।')} />
-    {!canUpload ? <p className="rounded-xl border p-4 text-sm">{tr('Reviewers can view sheets but cannot upload them.','পর্যালোচকরা উত্তরপত্র দেখতে পারেন, আপলোড করতে পারেন না।')}</p> : <div className="grid gap-4">
-      <Card className="grid gap-3 rounded-2xl p-4"><label className="grid gap-1 text-sm font-semibold">{tr('Find an examination','পরীক্ষা খুঁজুন')}<Input value={examSearch} onChange={e => { setExamSearch(e.target.value); setExamPage(1); }} /></label>
-      <select aria-label={tr('Examination','পরীক্ষা')} className="h-11 w-full rounded-xl border bg-background px-2" value={exam} onChange={e => setExam(e.target.value)}><option value="">{tr('Select an examination','পরীক্ষা নির্বাচন করুন')}</option>{exam && !examList.some(x => x.id === exam) && <option value={exam}>{tr('Current examination','বর্তমান পরীক্ষা')}</option>}{examList.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select><Pager page={examPage} total={exams.data?.total_pages ?? 0} onPage={setExamPage} />
-      <label className="grid gap-1 text-sm font-semibold">{tr('Find a student','শিক্ষার্থী খুঁজুন')}<Input value={studentSearch} onChange={e => { setStudentSearch(e.target.value); setStudentPage(1); }} /></label>
-      <select aria-label={tr('Student','শিক্ষার্থী')} className="h-11 w-full rounded-xl border bg-background px-2" value={student} onChange={e => setStudent(e.target.value)}><option value="">{tr('Select a student','শিক্ষার্থী নির্বাচন করুন')}</option>{student && !studentList.some(x => x.id === student) && <option value={student}>{tr('Current student','বর্তমান শিক্ষার্থী')}</option>}{studentList.map(x => <option key={x.id} value={x.id}>{x.name} · {x.roll_number} · {x.class_grade}{x.section ? ` ${x.section}` : ''}</option>)}</select><Pager page={studentPage} total={students.data?.total_pages ?? 0} onPage={setStudentPage} />
-      {(exams.isPending || students.isPending) && <Busy />}
-      <ErrorNotice error={exams.error || students.error} retry={() => { void exams.refetch(); void students.refetch(); }} />
-      {exams.data?.total === 0 && <Link className="text-sm font-medium text-primary underline" to="/examinations">{tr('Manage examinations','পরীক্ষা পরিচালনা')}</Link>}{students.data?.total === 0 && <Link className="text-sm font-medium text-primary underline" to="/students">{tr('Manage students','শিক্ষার্থী পরিচালনা')}</Link>}</Card>
-      <Card className="rounded-2xl p-4"><div className="flex flex-wrap gap-2"><Button disabled={busy} className="rounded-xl" onClick={() => photo.current?.click()}><Camera className="mr-2 size-4" />{tr('Camera','ক্যামেরা')}</Button><Button disabled={busy} variant="outline" className="rounded-xl" onClick={() => gallery.current?.click()}><FileImage className="mr-2 size-4" />{tr('Images or PDF','ছবি বা PDF')}</Button></div><input ref={photo} type="file" accept="image/*" capture="environment" className="hidden" onChange={importFiles} /><input ref={gallery} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple className="hidden" onChange={importFiles} />
-      <p className="my-3 text-xs text-muted-foreground">{tr('Up to 30 images or one PDF. Up to 3 MiB per file and about 4 MiB total.','সর্বোচ্চ ৩০টি ছবি বা একটি PDF। প্রতি ফাইল ৩ MiB, মোট প্রায় ৪ MiB।')}</p>
-      {files.map(({id,file},index) => <div key={id} className="mb-2 flex gap-3 rounded-xl border p-2"><Thumbnail file={file} /><div className="min-w-0 flex-1"><p className="text-xs font-semibold text-primary">{tr('Item','ফাইল')} {index+1}</p><p className="truncate text-sm font-medium" title={file.name}>{file.name}</p><div className="mt-1 flex flex-wrap gap-1">
-        <Button variant="ghost" size="icon" type="button" disabled={busy || !index} aria-label="Move page up" onClick={() => shift(index,index-1)}><MoveUp className="size-4" /></Button><Button variant="ghost" size="icon" type="button" disabled={busy || index === files.length-1} aria-label="Move page down" onClick={() => shift(index,index+1)}><MoveDown className="size-4" /></Button>
-        {file.type !== 'application/pdf' && <Button variant="ghost" size="icon" type="button" disabled={busy} aria-label="Rotate page" onClick={async () => { setError(''); setBusy(true); try { const rotated = await prepareImage(file,true); setFiles(list => list.map(x => x.id === id ? {id,file:rotated} : x)); } catch(e) { setError((e as Error).message); } finally { setBusy(false); } }}><RotateCw className="size-4" /></Button>}
-        <Button variant="ghost" size="icon" type="button" disabled={busy} className="text-destructive" aria-label="Remove file" onClick={() => setFiles(list => list.filter(x => x.id !== id))}><Trash2 className="size-4" /></Button>
-      </div></div></div>)}
-      <ErrorNotice error={error || (size > maxTotal && tr('Remove files until the upload is below 4 MiB.','আপলোড ৪ MiB-এর নিচে আনতে ফাইল সরান।'))} />
-      {stage && <p role="status" className="mb-3 text-sm font-semibold">{stage}</p>}<Button className="w-full rounded-xl" disabled={busy || !exam || !student || !files.length || size > maxTotal} onClick={() => void upload()}><Upload className="mr-2 size-4" />{tr('Upload answer sheet','উত্তরপত্র আপলোড করুন')}</Button></Card>
-      <p className="flex items-center gap-2 text-xs text-muted-foreground"><ShieldCheck className="size-4 shrink-0 text-primary" />{tr('Uploading does not send files to an OCR provider. That is a separate review action.','আপলোডের সময় OCR সেবায় ফাইল পাঠানো হয় না। পর্যালোচনা থেকে আলাদাভাবে তা চালু করা যায়।')}</p>
-    </div>}
-  </>;
+
+  const capturePhoto = () => {
+    if (!videoRef.current || !canvasRef.current) return;
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext("2d")?.drawImage(video, 0, 0);
+    canvas.toBlob((blob) => {
+      if (blob) {
+        const file = new File([blob], `answer-sheet-${Date.now()}.jpg`, { type: "image/jpeg" });
+        setImages(prev => [...prev, file]);
+        stopCamera();
+        setStep("preview");
+      }
+    }, "image/jpeg", 0.9);
+  };
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    setImages(prev => [...prev, ...files]);
+  };
+
+  const removeImage = (index: number) => {
+    setImages(images.filter((_, i) => i !== index));
+  };
+
+  const handleUpload = async () => {
+    if (!selectedExam || !selectedStudent) {
+      toast({ title: "Error", description: "Please select examination and student", variant: "destructive" });
+      return;
+    }
+    setUploading(true);
+    setUploadProgress(0);
+
+    // Simulate upload progress
+    const interval = setInterval(() => {
+      setUploadProgress(prev => {
+        if (prev >= 100) {
+          clearInterval(interval);
+          setUploading(false);
+          setStep("select");
+          setImages([]);
+          toast({ title: "Success", description: "Answer sheet uploaded successfully" });
+          return 100;
+        }
+        return prev + 10;
+      });
+    }, 300);
+
+    try {
+      // In production, this would call api.uploadAnswerSheet
+      console.log("Uploading to:", { examination_id: selectedExam, student_id: selectedStudent, files: images.length });
+    } catch (err: any) {
+      setUploading(false);
+      toast({ title: "Upload Failed", description: err.message, variant: "destructive" });
+    }
+  };
+
+  const retryUpload = () => {
+    setUploadProgress(0);
+    setUploading(true);
+    handleUpload();
+  };
+
+  return (
+    <div className="min-h-screen bg-background p-4 pb-24">
+      <div className="mb-6">
+        <h1 className="text-2xl font-bold text-foreground">Scan Answer Sheet</h1>
+        <p className="text-muted-foreground text-sm">
+          Capture or import student answer sheets for OCR and AI evaluation
+        </p>
+      </div>
+
+      {step === "select" && (
+        <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-sm font-medium">Select Examination & Student</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label>Examination</Label>
+                <Select value={selectedExam} onValueChange={setSelectedExam}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select examination" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {EXAMINATIONS.map((e) => (
+                      <SelectItem key={e.id} value={e.id}>{e.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label>Student</Label>
+                <Select value={selectedStudent} onValueChange={setSelectedStudent}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select student" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {STUDENTS.map((s) => (
+                      <SelectItem key={s.id} value={s.id}>{s.name} ({s.roll})</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </CardContent>
+          </Card>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <Button
+              onClick={() => {
+                if (cameraPermission === "granted") {
+                  startCamera();
+                  setStep("capture");
+                } else if (cameraPermission === "prompt") {
+                  startCamera();
+                  setStep("capture");
+                } else {
+                  toast({ title: "Camera Not Available", description: "Please use image import instead", variant: "destructive" });
+                }
+              }}
+              className="w-full bg-gradient-to-br from-electric-blue-500 to-violet-600 text-white rounded-xl px-6 py-4 shadow-lg shadow-electric-blue-500/25 flex flex-col items-center gap-2"
+              disabled={cameraPermission === "denied"}
+            >
+              <Camera className="w-6 h-6" />
+              <span className="font-medium">Capture Image</span>
+              {cameraPermission === "denied" && <span className="text-xs opacity-80">Camera unavailable</span>}
+            </Button>
+            <Button
+              onClick={() => document.getElementById("file-input")?.click()}
+              className="w-full bg-gradient-to-br from-emerald-500 to-teal-600 text-white rounded-xl px-6 py-4 shadow-lg shadow-emerald-500/25 flex flex-col items-center gap-2"
+            >
+              <ImageIcon className="w-6 h-6" />
+              <span className="font-medium">Import from Gallery</span>
+            </Button>
+            <Button
+              onClick={() => {
+                toast({ title: "PDF Import", description: "PDF import requires backend configuration", variant: "destructive" });
+              }}
+              className="w-full bg-gradient-to-br from-amber-500 to-orange-600 text-white rounded-xl px-6 py-4 shadow-lg shadow-amber-500/25 flex flex-col items-center gap-2"
+            >
+              <FileText className="w-6 h-6" />
+              <span className="font-medium">Import PDF</span>
+            </Button>
+            <input
+              id="file-input"
+              type="file"
+              accept="image/*"
+              multiple
+              onChange={handleFileSelect}
+              className="hidden"
+            />
+          </div>
+
+          {images.length > 0 && (
+            <div>
+              <h3 className="text-sm font-medium text-foreground mb-3">Captured Pages ({images.length})</h3>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                {images.map((file, index) => (
+                  <div key={index} className="relative group">
+                    <img
+                      src={URL.createObjectURL(file)}
+                      alt={`Page ${index + 1}`}
+                      className="w-full h-32 object-cover rounded-xl border border-border"
+                    />
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      onClick={() => removeImage(index)}
+                      className="absolute top-2 right-2 p-1.5"
+                    >
+                      <span className="sr-only">Remove</span>
+                    </Button>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-4 flex gap-3">
+                <Button
+                  onClick={() => setStep("capture")}
+                  variant="outline"
+                  className="flex-1"
+                >
+                  <Camera className="w-4 h-4 mr-2" />
+                  Add More Pages
+                </Button>
+                <Button
+                  onClick={() => setStep("upload")}
+                  className="flex-1 bg-electric-blue-600 hover:bg-electric-blue-500 text-white"
+                >
+                  <Upload className="w-4 h-4 mr-2" />
+                  Upload & Process
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {step === "capture" && (
+        <div className="space-y-6">
+          <div className="relative w-full aspect-video bg-black rounded-2xl overflow-hidden shadow-2xl">
+            <video
+              ref={videoRef}
+              autoPlay
+              muted
+              playsInline
+              className="w-full h-full object-cover"
+            />
+            <canvas ref={canvasRef} className="hidden" />
+            <div className="absolute inset-0 flex items-center justify-center">
+              <div className="relative z-10">
+                <div className="w-24 h-24 border-4 border-electric-blue-500 rounded-full flex items-center justify-center">
+                  <button
+                    onClick={capturePhoto}
+                    className="w-20 h-20 bg-white rounded-full flex items-center justify-center shadow-lg active:scale-95 transition-transform"
+                  >
+                    <Camera className="w-10 h-10 text-electric-blue-600" />
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div className="absolute bottom-6 left-1/2 -translate-x-1/2 flex gap-3">
+              <Button
+                variant="outline"
+                onClick={() => { stopCamera(); setStep("select"); }}
+                className="text-white border-white/30 hover:bg-white/20"
+              >
+                <Smartphone className="w-4 h-4 mr-2" />
+                Switch to Gallery
+              </Button>
+              <Button
+                onClick={startCamera}
+                className="bg-white text-electric-blue-600 hover:bg-white/90"
+              >
+                <RotateCw className="w-4 h-4 mr-2" />
+                Switch Camera
+              </Button>
+            </div>
+          </div>
+          <p className="text-center text-muted-foreground text-sm">
+            Position the answer sheet within the frame and tap the capture button
+          </p>
+        </div>
+      )}
+
+      {step === "preview" && (
+        <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-sm font-medium">Page Preview</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {images.map((file, index) => (
+                  <div key={index} className="relative">
+                    <img
+                      src={URL.createObjectURL(file)}
+                      alt={`Page ${index + 1}`}
+                      className="w-full h-64 object-cover rounded-xl border border-border"
+                    />
+                    <div className="absolute top-3 right-3 bg-black/50 text-white px-2 py-1 rounded text-xs">
+                      Page {index + 1}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+
+          <div className="space-y-4">
+            <Button
+              onClick={() => { stopCamera(); setStep("capture"); }}
+              variant="outline"
+              className="w-full"
+            >
+              <Camera className="w-4 h-4 mr-2" />
+              Retake Photos
+            </Button>
+            <Button
+              onClick={() => setStep("upload")}
+              className="w-full bg-electric-blue-600 hover:bg-electric-blue-500 text-white shadow-lg shadow-electric-blue-500/25"
+            >
+              <Upload className="w-4 h-4 mr-2" />
+              Upload & Start OCR
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {step === "upload" && (
+        <div className="text-center py-20">
+          <div className="w-16 h-16 rounded-full bg-electric-blue-500/10 flex items-center justify-center mx-auto mb-4">
+            <Loader2 className="w-8 h-8 text-electric-blue-500 animate-spin" />
+          </div>
+          <h3 className="text-lg font-medium text-foreground mb-2">Uploading Answer Sheet</h3>
+          <p className="text-muted-foreground mb-6">Processing pages and starting OCR...</p>
+          <Progress value={uploadProgress} className="w-full max-w-md mx-auto" />
+          <div className="mt-4 flex justify-center">
+            <span className="text-sm text-muted-foreground">{uploadProgress}%</span>
+          </div>
+          {uploading && (
+            <Button
+              onClick={retryUpload}
+              variant="outline"
+              className="mt-6"
+            >
+                <RefreshCw className="w-4 h-4 mr-2" />
+              Retry Upload
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }

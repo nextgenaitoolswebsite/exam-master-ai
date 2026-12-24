@@ -1,10 +1,33 @@
-import { Navigate } from 'react-router-dom';
-import { useAuth } from '@/contexts/AuthContext';
-import Login from './Login';
-import { AuthShell } from '@/components/AuthShell';
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "@/contexts/AuthContext";
+import { useEffect } from "react";
 
-export default function Index() {
+const Index = () => {
   const { isAuthenticated, isLoading } = useAuth();
-  if (isLoading) return <AuthShell title="Opening ExamMaster AI" subtitle="Checking your session…"><div role="status" className="size-6 animate-spin rounded-full border-2 border-primary border-t-transparent" /></AuthShell>;
-  return isAuthenticated ? <Navigate to="/dashboard" replace /> : <Login />;
-}
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!isLoading) {
+      if (isAuthenticated) {
+        navigate("/app/dashboard");
+      } else {
+        navigate("/login");
+      }
+    }
+  }, [isAuthenticated, isLoading, navigate]);
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-navy-900 via-navy-800 to-navy-700">
+        <div className="text-center">
+          <div className="w-12 h-12 border-4 border-electric-blue-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+          <p className="text-white">Loading ExamMaster AI...</p>
+        </div>
+      </div>
+    );
+  }
+
+  return null;
+};
+
+export default Index;

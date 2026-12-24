@@ -19,8 +19,6 @@ export default {
     },
     extend: {
       colors: {
-        navy: { 900: '#172758' },
-        'electric-blue': { 200: '#c4d8ff', 300: '#9dbdff', 400: '#78a2ff', 500: '#4877ec', 600: '#255bdb', 700: '#2148aa' },
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
