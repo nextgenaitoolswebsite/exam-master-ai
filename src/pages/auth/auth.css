@@ -1,0 +1,10 @@
+.exam-auth .exam-auth-card :is(form, [data-slot='card']) { display: grid; gap: 0.9rem; width: 100%; }
+.exam-auth .exam-auth-card :is(h2, [data-slot='card-title']) { font-size: 1.25rem; font-weight: 700; }
+.exam-auth .exam-auth-card label { font-size: .875rem; font-weight: 600; }
+.exam-auth .exam-auth-card input { width: 100%; border: 1px solid #c0cbe0; border-radius: .8rem; padding: .7rem .85rem; color: #172554; background: #f8faff; }
+.exam-auth .exam-auth-card input[type='checkbox'] { width: auto; }
+.exam-auth .exam-auth-card button[type='submit'] { width: 100%; padding: .7rem 1rem; border-radius: .8rem; color: white; background: #1d4ed8; font-weight: 650; }
+.exam-auth .exam-auth-card button:disabled { opacity: .6; }
+.exam-auth .exam-auth-card a { color: #1e40af; text-decoration: underline; text-underline-offset: .2em; }
+.exam-auth .exam-auth-card :is(input, button, a):focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.exam-auth .exam-auth-card [role='alert'] { color: #9f1239; }

@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { t } from "@/lib/i18n";
@@ -8,23 +7,21 @@ import {
   Camera,
   BarChart3,
   User,
-  LogOut,
   Bell,
 } from "lucide-react";
 
 const NAV_ITEMS = [
-  { path: "/dashboard", label: "dashboard", icon: LayoutDashboard },
-  { path: "/examinations", label: "examinations", icon: FileText },
-  { path: "/scan", label: "scan", icon: Camera },
-  { path: "/results", label: "results", icon: BarChart3 },
-  { path: "/profile", label: "profile", icon: User },
-];
+  { path: "/app/dashboard", label: "dashboard", icon: LayoutDashboard },
+  { path: "/app/examinations", label: "examinations", icon: FileText },
+  { path: "/app/scan", label: "scan", icon: Camera },
+  { path: "/app/results", label: "results", icon: BarChart3 },
+  { path: "/app/profile", label: "profile", icon: User },
+] as const;
 
 export function BottomNavigation() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { language, t: translate } = useLanguage();
-  const [showLogout, setShowLogout] = useState(false);
+  const { language } = useLanguage();
 
   const isActive = (path: string) => location.pathname === path;
 
@@ -47,7 +44,7 @@ export function BottomNavigation() {
               >
                 <Icon className={`w-5 h-5 ${active ? "" : "opacity-70"}`} />
                 <span className={`text-[10px] font-medium ${active ? "font-bold" : ""}`}>
-                  {t(item.label as keyof typeof import("@/lib/i18n").translations)}
+                  {t(item.label, language)}
                 </span>
               </button>
             );
@@ -56,50 +53,16 @@ export function BottomNavigation() {
 
         <div className="flex items-center gap-3">
           <button
-            onClick={() => navigate("/notifications")}
+            aria-label="Notifications"
+            onClick={() => navigate("/app/notifications")}
             className="relative w-10 h-10 rounded-xl flex items-center justify-center text-muted-foreground hover:bg-secondary hover:text-primary transition-all"
           >
             <Bell className="w-5 h-5" />
-            <span className="absolute top-1 right-1 w-2 h-2 bg-destructive rounded-full border-2 border-background"></span>
           </button>
-          <button
-            onClick={() => setShowLogout(true)}
-            className="w-10 h-10 rounded-xl flex items-center justify-center text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-all"
-          >
-            <LogOut className="w-5 h-5" />
-          </button>
+
         </div>
       </div>
 
-      {showLogout && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setShowLogout(false)} />
-          <div className="bg-card rounded-2xl p-6 shadow-2xl w-full max-w-sm border border-border relative z-10">
-            <h3 className="font-semibold text-foreground mb-2">Logout</h3>
-            <p className="text-muted-foreground text-sm mb-6">
-              Are you sure you want to logout?
-            </p>
-            <div className="flex gap-3">
-              <button
-                onClick={() => setShowLogout(false)}
-                className="flex-1 py-3 rounded-xl border border-border text-muted-foreground hover:bg-secondary transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => {
-                  localStorage.removeItem("exammaster_token");
-                  localStorage.removeItem("exammaster_user");
-                  window.location.href = "/login";
-                }}
-                className="flex-1 py-3 rounded-xl bg-destructive text-white font-medium hover:bg-destructive/90 transition-colors"
-              >
-                Logout
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

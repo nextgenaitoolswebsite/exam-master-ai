@@ -1,3 +1,4 @@
+import { useParams } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useToast } from "@/components/ui/use-toast";
@@ -18,7 +19,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { Plus, FileText, Key, List, PlusCircle, Trash2, Edit2, Upload, FileUpload } from "lucide-react";
+import { Plus, FileText, Key, List, PlusCircle, Trash2, Edit2, Upload } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
 const QUESTION_TYPES: { value: QuestionType; label: string }[] = [
@@ -29,10 +30,10 @@ const QUESTION_TYPES: { value: QuestionType; label: string }[] = [
   { value: "science", label: "Science" },
 ];
 
-export default function Questions({ examinationId }: { examinationId: string }) {
+export default function Questions() {
+  const { examinationId } = useParams<{ examinationId: string }>();
   const [questions, setQuestions] = useState<Question[]>([]);
   const [loading, setLoading] = useState(true);
-  const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Question | null>(null);
   const [subQuestions, setSubQuestions] = useState<{ label: string; text: string; marks: number }[]>([]);
   const { language } = useLanguage();
@@ -47,7 +48,7 @@ export default function Questions({ examinationId }: { examinationId: string }) 
       const data = await api.getQuestions(examinationId);
       setQuestions(data);
     } catch (err: any) {
-      console.warn("Using demo data", err.message);
+      toast({ title: "Could not load questions", description: err.message, variant: "destructive" });
       setQuestions([]);
     } finally {
       setLoading(false);
@@ -75,7 +76,7 @@ export default function Questions({ examinationId }: { examinationId: string }) 
       subquestions: subQuestions.map(sq => ({
         sub_question_label: sq.label,
         sub_question_text: sq.text,
-        max_marks: parseInt(sq.marks),
+        max_marks: sq.marks,
       })),
     };
 
@@ -87,7 +88,6 @@ export default function Questions({ examinationId }: { examinationId: string }) 
         await api.createQuestion(questionData);
         toast({ title: "Success", description: "Question created" });
       }
-      setOpen(false);
       setEditing(null);
       setSubQuestions([]);
       loadQuestions();
@@ -113,7 +113,7 @@ export default function Questions({ examinationId }: { examinationId: string }) 
               Total Marks: {totalMarks}
             </Badge>
             <Button
-              onClick={() => { setEditing(null); setSubQuestions([]); setOpen(true); }}
+              onClick={() => { setEditing(null); setSubQuestions([]); document.getElementById("question-editor")?.scrollIntoView(); }}
               className="bg-electric-blue-600 hover:bg-electric-blue-500 text-white shadow-lg shadow-electric-blue-500/25"
             >
               <Plus className="w-4 h-4 mr-2" />
@@ -151,10 +151,14 @@ export default function Questions({ examinationId }: { examinationId: string }) 
                     <div className="flex items-center justify-between text-xs text-muted-foreground">
                       <span>{q.max_marks} marks</span>
                       <div className="flex gap-1">
-                        <Button variant="outline" size="sm" onClick={() => { setEditing(q); setOpen(true); }} className="p-1.5">
+                        <Button variant="outline" size="sm" onClick={() => { setEditing(q); setSubQuestions((q.subquestions ?? []).map((part) => ({ label: part.sub_question_label, text: part.sub_question_text, marks: part.max_marks }))); document.getElementById("question-editor")?.scrollIntoView(); }} className="p-1.5">
                           <Edit2 className="w-3 h-3" />
                         </Button>
-                        <Button variant="destructive" size="sm" onClick={() => {}} className="p-1.5">
+                        <Button variant="destructive" size="sm" onClick={async () => {
+                          if (!window.confirm("Delete this question?")) return;
+                          try { await api.deleteQuestion(q.id); await loadQuestions(); }
+                          catch (failure) { toast({ title: "Could not delete question", description: (failure as Error).message, variant: "destructive" }); }
+                        }} className="p-1.5">
                           <Trash2 className="w-3 h-3" />
                         </Button>
                       </div>
@@ -167,14 +171,14 @@ export default function Questions({ examinationId }: { examinationId: string }) 
         </Card>
 
         {/* Create/Edit Form */}
-        <Card>
+        <Card id="question-editor">
           <CardHeader>
             <CardTitle className="text-sm font-medium">
               {editing ? "Edit Question" : "Add Question"}
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form key={editing?.id ?? "new"} onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-2">
                 <Label>Question Number</Label>
                 <Input
@@ -226,7 +230,7 @@ export default function Questions({ examinationId }: { examinationId: string }) 
               <div className="pt-4 border-t">
                 <div className="flex items-center justify-between mb-3">
                   <span className="text-sm font-medium text-foreground">Subquestions</span>
-                  <Button variant="outline" size="sm" onClick={addSubQuestion} className="p-1.5">
+                  <Button variant="outline" type="button" size="sm" onClick={addSubQuestion} className="p-1.5">
                     <PlusCircle className="w-3 h-3" />
                   </Button>
                 </div>
@@ -259,7 +263,7 @@ export default function Questions({ examinationId }: { examinationId: string }) 
                         value={sq.marks}
                         onChange={(e) => {
                           const newSQs = [...subQuestions];
-                          newSQs[index].marks = e.target.value;
+                          newSQs[index].marks = e.target.valueAsNumber;
                           setSubQuestions(newSQs);
                         }}
                         className="w-20"
@@ -267,6 +271,7 @@ export default function Questions({ examinationId }: { examinationId: string }) 
                       <Button
                         variant="destructive"
                         size="sm"
+                        type="button"
                         onClick={() => removeSubQuestion(index)}
                         className="p-1.5"
                       >
@@ -278,7 +283,7 @@ export default function Questions({ examinationId }: { examinationId: string }) 
               </div>
 
               <CardFooter>
-                <Button type="button" onClick={() => setOpen(false)} variant="outline">
+                <Button type="button" onClick={() => { setEditing(null); setSubQuestions([]); }} variant="outline">
                   Cancel
                 </Button>
                 <Button type="submit" className="bg-electric-blue-600 hover:bg-electric-blue-500 text-white">
@@ -290,17 +295,6 @@ export default function Questions({ examinationId }: { examinationId: string }) 
         </Card>
       </div>
 
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogTrigger asChild>
-          <Button variant="outline">Add Question</Button>
-        </DialogTrigger>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{editing ? "Edit Question" : "Add Question"}</DialogTitle>
-          </DialogHeader>
-          {children => children}
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
