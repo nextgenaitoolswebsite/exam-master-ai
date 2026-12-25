@@ -19,7 +19,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Search, Filter, CheckCircle2, Clock, AlertCircle, Edit2, RefreshCw, Download, FileText } from "lucide-react";
+import { Search, Filter, CheckCircle2, Clock, AlertCircle, Edit2, RefreshCw, Download, FileText, ExternalLink, X } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 
 const STATUS_OPTIONS = [
@@ -54,6 +54,7 @@ export default function Results() {
   const [filterStatus, setFilterStatus] = useState("");
   const [openReview, setOpenReview] = useState(false);
   const [selectedSheet, setSelectedSheet] = useState<any>(null);
+  const [marksheet, setMarksheet] = useState<{ pdf_url?: string; excel_url?: string } | null>(null);
   const { language } = useLanguage();
   const { toast } = useToast();
 
@@ -69,6 +70,17 @@ export default function Results() {
       toast({ title: "Error", description: err.message || "Failed to load answer sheets", variant: "destructive" });
     } finally {
       setLoading(false);
+    }
+  };
+
+  const generateMarksheet = async (answerSheetId: string) => {
+    try {
+      setMarksheet(null); // Reset before generating
+      const data = await api.generateMarksheet(answerSheetId);
+      setMarksheet(data);
+      toast({ title: "Success", description: "Marksheet generated successfully" });
+    } catch (err: any) {
+      toast({ title: "Error", description: err.message || "Failed to generate marksheet", variant: "destructive" });
     }
   };
 
@@ -123,14 +135,41 @@ export default function Results() {
             </p>
           </div>
           <div className="flex gap-2">
-            <Button
-              onClick={() => {
-                toast({ title: "Export", description: "PDF/Excel export requires backend configuration" });
-              }}
-              variant="outline"
-            >
-              <Download className="w-4 h-4 mr-2" /> Export
-            </Button>
+            {marksheet ? (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setMarksheet(null)}
+                >
+                  <X className="w-4 h-4 mr-2" /> Close
+                </Button>
+                <a
+                  href={marksheet.pdf_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-2 text-primary hover:underline"
+                >
+                  <ExternalLink className="w-4 h-4" /> PDF
+                </a>
+                <a
+                  href={marksheet.excel_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-2 text-primary hover:underline"
+                >
+                  <FileText className="w-4 h-4" /> Excel
+                </a>
+              </>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => generateMarksheet(selectedSheet?.id)}
+              >
+                <Download className="w-4 h-4 mr-2" /> Export
+              </Button>
+            )}
           </div>
         </div>
       </div>
@@ -207,7 +246,10 @@ export default function Results() {
                             <Button
                               variant="outline"
                               size="sm"
-                              onClick={() => { setSelectedSheet(sheet); setOpenReview(true); }}
+                              onClick={() => {
+                                setSelectedSheet(sheet);
+                                setOpenReview(true);
+                              }}
                               className="p-2"
                             >
                               <Edit2 className="w-4 h-4" />
@@ -223,11 +265,21 @@ export default function Results() {
                               <RefreshCw className="w-4 h-4" />
                             </Button>
                           )}
+                          {sheet.status !== "approved" && sheet.status !== "rejected" && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => generateMarksheet(sheet.id)}
+                              className="p-2"
+                            >
+                              <Download className="w-4 h-4" />
+                            </Button>
+                          )}
                           <Button
                             variant="outline"
                             size="sm"
                             onClick={() => {
-                              toast({ title: "Marksheet", description: "Marksheet generation requires backend configuration" });
+                              toast({ title: "Marksheet", description: "Marksheet generation requires answer sheet to be approved first" });
                             }}
                             className="p-2"
                           >
