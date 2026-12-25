@@ -93,13 +93,13 @@ export default function Results() {
                 </TableHeader>
                 <TableBody>
                   {filteredSheets.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
-                        No answer sheets found
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    filteredSheets.map((sheet) => (
+                                      <TableRow>
+                                        <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
+                                          No answer sheets found
+                                        </TableCell>
+                                      </TableRow>
+                                    ) : (
+                                                        filteredSheets.map((sheet) => (
                       <TableRow key={sheet.id} className="hover:bg-muted transition-colors">
                         <TableCell className="font-medium text-foreground">
                           {sheet.student_name}
