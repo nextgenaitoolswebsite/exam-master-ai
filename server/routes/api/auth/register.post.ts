@@ -24,8 +24,12 @@ export default defineHandler(async (event) => {
   `;
 
   if (existing.length > 0) {
-    throw createError({ statusCode: 409, statusMessage: "User already exists with this email" });
-  }
+      throw createError({
+        statusCode: 409,
+        statusMessage: "User already exists with this email",
+        data: { message: "User already exists with this email" },
+      });
+    }
 
   // Create organization if organization_name is provided
   let organization_id: string | null = null;
