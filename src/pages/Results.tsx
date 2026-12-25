@@ -19,7 +19,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Search, Filter, CheckCircle2, Clock, AlertCircle, Edit2, RefreshCw, Download, FileText, ExternalLink, X } from "lucide-react";
+import { Search, Filter, CheckCircle2, Clock, AlertCircle, Edit2, RefreshCw, Download, FileText } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 
 const STATUS_OPTIONS = [
@@ -54,7 +54,6 @@ export default function Results() {
   const [filterStatus, setFilterStatus] = useState("");
   const [openReview, setOpenReview] = useState(false);
   const [selectedSheet, setSelectedSheet] = useState<any>(null);
-  const [marksheet, setMarksheet] = useState<{ pdf_url?: string; excel_url?: string; generated_at?: string } | null>(null);
   const { language } = useLanguage();
   const { toast } = useToast();
 
@@ -71,38 +70,6 @@ export default function Results() {
     } finally {
       setLoading(false);
     }
-  };
-
-  const generateMarksheet = async (answerSheetId: string) => {
-    try {
-      const data = await api.generateMarksheet(answerSheetId);
-      setMarksheet(data);
-      toast({
-        title: "Success",
-        description: "Marksheet generated successfully",
-        variant: "default",
-      });
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message || "Failed to generate marksheet", variant: "destructive" });
-    }
-  };
-
-  const downloadPdf = (url: string) => {
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `marksheet-${new Date().toISOString()}.pdf`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
-
-  const downloadExcel = (url: string) => {
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `marksheet-${new Date().toISOString()}.xlsx`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
   };
 
   const filteredSheets = answerSheets.filter((sheet) => {
@@ -156,54 +123,14 @@ export default function Results() {
             </p>
           </div>
           <div className="flex gap-2">
-            {marksheet ? (
-              <>
-                <div className="flex items-center gap-2">
-                  <ExternalLink className="w-4 h-4 text-primary" />
-                  <span className="font-medium text-foreground"> Marksheet Generated</span>
-                </div>
-                <div className="mt-2 grid grid-cols-2 gap-2">
-                  <Button
-                    variant="secondary"
-                    onClick={() => downloadPdf(marksheet.pdf_url!)}
-                    disabled={!marksheet.pdf_url}
-                    className="w-full"
-                  >
-                    <Download className="w-4 h-4 mr-2" /> PDF
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    onClick={() => downloadExcel(marksheet.excel_url!)}
-                    disabled={!marksheet.excel_url}
-                    className="w-full"
-                  >
-                    <Download className="w-4 h-4 mr-2" /> Excel
-                  </Button>
-                </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setMarksheet(null)}
-                  className="mt-2 w-full"
-                >
-                  <X className="w-4 h-4 mr-2" /> Close
-                </Button>
-              </>
-            ) : (
-              <Button
-                onClick={() => {
-                  // Generate marksheet for the first answer sheet or show prompt
-                  if (answerSheets.length > 0) {
-                    generateMarksheet(answerSheets[0].id);
-                  } else {
-                    toast({ title: "Export", description: "No answer sheets available to generate marksheet" });
-                  }
-                }}
-                variant="outline"
-              >
-                <Download className="w-4 h-4 mr-2" /> Export Marksheet
-              </Button>
-            )}
+            <Button
+              onClick={() => {
+                toast({ title: "Export", description: "PDF/Excel export requires backend configuration" });
+              }}
+              variant="outline"
+            >
+              <Download className="w-4 h-4 mr-2" /> Export
+            </Button>
           </div>
         </div>
       </div>
@@ -280,10 +207,7 @@ export default function Results() {
                             <Button
                               variant="outline"
                               size="sm"
-                              onClick={() => {
-                                setSelectedSheet(sheet);
-                                setOpenReview(true);
-                              }}
+                              onClick={() => { setSelectedSheet(sheet); setOpenReview(true); }}
                               className="p-2"
                             >
                               <Edit2 className="w-4 h-4" />
@@ -302,7 +226,9 @@ export default function Results() {
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => generateMarksheet(sheet.id)}
+                            onClick={() => {
+                              toast({ title: "Marksheet", description: "Marksheet generation requires backend configuration" });
+                            }}
                             className="p-2"
                           >
                             <FileText className="w-4 h-4" />
