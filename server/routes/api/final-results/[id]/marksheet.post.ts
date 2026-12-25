@@ -1,6 +1,13 @@
 import { defineHandler } from "nitro";
 import { readBody } from "nitro/h3";
 import { sql } from "../../utils/db";
+import {
+  generateMarksheetPdf,
+  generateMarksheetExcel,
+  getPdfStream,
+  getExcelStream,
+} from "../../utils/marksheet-utils";
+import { v4 as uuidv4 } from "uuid";
 
 export default defineHandler(async (event) => {
   const authHeader = event.node.req.headers.authorization;
@@ -19,24 +26,28 @@ export default defineHandler(async (event) => {
     return { statusCode: 404, body: { error: "Answer sheet not found" } };
   }
 
-  // In a real implementation, this would generate actual PDF/Excel files
-  // For now, we'll create records and return placeholder URLs
-  const marksheet = await sql`
-    INSERT INTO marksheets (answer_sheet_id, student_id, examination_id, pdf_url, excel_url)
-    VALUES (
-      ${answerSheetId.answer_sheet_id},
-      (SELECT student_id FROM answer_sheets WHERE id = ${answerSheetId.answer_sheet_id} LIMIT 1),
-      (SELECT examination_id FROM answer_sheets WHERE id = ${answerSheetId.answer_sheet_id} LIMIT 1),
-      '/api/marksheets/${answerSheetId.answer_sheet_id}/pdf',
-      '/api/marksheets/${answerSheetId.answer_sheet_id}/excel'
-    )
-    RETURNING id, answer_sheet_id, student_id, examination_id, pdf_url, excel_url, created_at
-  `;
+  const studentId = sheets[0].student_id;
+  const examinationId = sheets[0].examination_id;
+
+  // Generate PDF marksheet using the answer sheet ID as the marksheet identifier
+  const pdfPath = await generateMarksheetPdf(
+    answerSheetId.answer_sheet_id,
+    studentId,
+    examinationId
+  );
+
+  // Generate Excel marksheet using the answer sheet ID as the marksheet identifier
+  const excelPath = await generateMarksheetExcel(
+    answerSheetId.answer_sheet_id,
+    studentId,
+    examinationId
+  );
+
+  // Create marksheet record with file paths
+  const marksheet = await sql`\n    INSERT INTO marksheets (answer_sheet_id, student_id, examination_id, pdf_url, excel_url)\n    VALUES (\n      ${answerSheetId.answer_sheet_id},\n      ${studentId},\n      ${examinationId},\n      '/api/marksheets/${answerSheetId.answer_sheet_id}/pdf',\n      '/api/marksheets/${answerSheetId.answer_sheet_id}/excel'\n    )\n    RETURNING id, answer_sheet_id, student_id, examination_id, pdf_url, excel_url, created_at\n  `;
 
   // Update answer sheet status
-  await sql`
-    UPDATE answer_sheets SET status = 'approved' WHERE id = ${answerSheetId.answer_sheet_id}
-  `;
+  await sql`\n    UPDATE answer_sheets SET status = 'approved' WHERE id = ${answerSheetId.answer_sheet_id}\n  `;
 
   return {
     statusCode: 201,
