@@ -25,22 +25,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 
-const EXAMINATIONS = [
-  { id: "1", name: "Mid Term - Mathematics" },
-  { id: "2", name: "Final Term - English" },
-];
-
-const STUDENTS = [
-  { id: "1", name: "Rahim Ahmed", roll: "101" },
-  { id: "2", name: "Sumona Das", roll: "102" },
-];
 
 export default function Scan() {
   const [step, setStep] = useState<"select" | "capture" | "preview" | "upload">("select");
   const [images, setImages] = useState<File[]>([]);
   const [selectedExam, setSelectedExam] = useState("");
-  [selectedExam];
-  const [selectedStudent, setSelectedStudent] = useState("");
+    const [selectedStudent, setSelectedStudent] = useState("");
+    const [examinations, setExaminations] = useState<Examination[]>([]);
+    const [students, setStudents] = useState<Student[]>([]);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploading, setUploading] = useState(false);
   const [cameraPermission, setCameraPermission] = useState<"granted" | "denied" | "prompt">("prompt");
@@ -116,36 +108,28 @@ export default function Scan() {
   };
 
   const handleUpload = async () => {
-    if (!selectedExam || !selectedStudent) {
-      toast({ title: "Error", description: "Please select examination and student", variant: "destructive" });
-      return;
-    }
-    setUploading(true);
-    setUploadProgress(0);
-
-    // Simulate upload progress
-    const interval = setInterval(() => {
-      setUploadProgress(prev => {
-        if (prev >= 100) {
-          clearInterval(interval);
-          setUploading(false);
-          setStep("select");
-          setImages([]);
-          toast({ title: "Success", description: "Answer sheet uploaded successfully" });
-          return 100;
-        }
-        return prev + 10;
-      });
-    }, 300);
-
-    try {
-      // In production, this would call api.uploadAnswerSheet
-      console.log("Uploading to:", { examination_id: selectedExam, student_id: selectedStudent, files: images.length });
-    } catch (err: any) {
-      setUploading(false);
-      toast({ title: "Upload Failed", description: err.message, variant: "destructive" });
-    }
-  };
+      if (!selectedExam || !selectedStudent) {
+        toast({ title: "Error", description: "Please select examination and student", variant: "destructive" });
+        return;
+      }
+      setUploading(true);
+      setUploadProgress(0);
+  
+      try {
+        const sheetData = {
+          examination_id: selectedExam,
+          student_id: selectedStudent,
+          total_pages: images.length,
+        };
+        const data = await api.uploadAnswerSheet(sheetData);
+        setUploading(false);
+        setStep("upload");
+        toast({ title: "Success", description: "Answer sheet uploaded successfully" });
+      } catch (err: any) {
+        setUploading(false);
+        toast({ title: "Error", description: err.message || "Upload failed", variant: "destructive" });
+      }
+    };
 
   const retryUpload = () => {
     setUploadProgress(0);
@@ -176,10 +160,10 @@ export default function Scan() {
                     <SelectValue placeholder="Select examination" />
                   </SelectTrigger>
                   <SelectContent>
-                    {EXAMINATIONS.map((e) => (
-                      <SelectItem key={e.id} value={e.id}>{e.name}</SelectItem>
-                    ))}
-                  </SelectContent>
+                                      {examinations.map((e) => (
+                                        <SelectItem key={e.id} value={e.id}>{e.name}</SelectItem>
+                                      ))}
+                                    </SelectContent>
                 </Select>
               </div>
               <div className="space-y-2">
@@ -189,9 +173,9 @@ export default function Scan() {
                     <SelectValue placeholder="Select student" />
                   </SelectTrigger>
                   <SelectContent>
-                    {STUDENTS.map((s) => (
-                      <SelectItem key={s.id} value={s.id}>{s.name} ({s.roll})</SelectItem>
-                    ))}
+                                      {students.map((s) => (
+                                        <SelectItem key={s.id} value={s.id}>{s.name} ({s.roll})</SelectItem>
+                                      ))}
                   </SelectContent>
                 </Select>
               </div>

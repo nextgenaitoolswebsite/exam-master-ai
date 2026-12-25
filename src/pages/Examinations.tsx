@@ -59,45 +59,7 @@ export default function Examinations() {
       const data = await api.getExaminations({ search, limit: 50 });
       setExaminations(data.data);
     } catch (err: any) {
-      console.warn("Using demo data", err.message);
-      setExaminations([
-        {
-          id: "1",
-          name: "Mid Term - Mathematics",
-          institution: "Riverside High School",
-          class_grade: "Grade 10",
-          subject: "Mathematics",
-          exam_type: "mid_term",
-          exam_date: new Date().toISOString(),
-          duration_minutes: 90,
-          total_marks: 100,
-          passing_marks: 40,
-          academic_year: "2024-25",
-          created_by: "user-1",
-          organization_id: "org-1",
-          is_published: true,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        },
-        {
-          id: "2",
-          name: "Final Term - English",
-          institution: "Riverside High School",
-          class_grade: "Grade 10",
-          subject: "English",
-          exam_type: "final_term",
-          exam_date: new Date().toISOString(),
-          duration_minutes: 120,
-          total_marks: 100,
-          passing_marks: 40,
-          academic_year: "2024-25",
-          created_by: "user-1",
-          organization_id: "org-1",
-          is_published: true,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        },
-      ]);
+      toast({ title: "Error", description: err.message || "Failed to load examinations", variant: "destructive" });
     } finally {
       setLoading(false);
     }

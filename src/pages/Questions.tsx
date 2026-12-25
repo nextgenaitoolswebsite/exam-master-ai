@@ -47,8 +47,7 @@ export default function Questions({ examinationId }: { examinationId: string }) 
       const data = await api.getQuestions(examinationId);
       setQuestions(data);
     } catch (err: any) {
-      console.warn("Using demo data", err.message);
-      setQuestions([]);
+      toast({ title: "Error", description: err.message || "Failed to load questions", variant: "destructive" });
     } finally {
       setLoading(false);
     }
@@ -116,8 +115,7 @@ export default function Questions({ examinationId }: { examinationId: string }) 
               onClick={() => { setEditing(null); setSubQuestions([]); setOpen(true); }}
               className="bg-electric-blue-600 hover:bg-electric-blue-500 text-white shadow-lg shadow-electric-blue-500/25"
             >
-              <Plus className="w-4 h-4 mr-2" />
-              Add Question
+              <Plus className="w-4 h-4 mr-2" /> Add Question
             </Button>
           </div>
         </div>
@@ -204,7 +202,7 @@ export default function Questions({ examinationId }: { examinationId: string }) 
                     <SelectContent>
                       {QUESTION_TYPES.map((t) => (
                         <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
-                      ))}
+                      ))
                     </SelectContent>
                   </Select>
                 </div>
@@ -298,7 +296,6 @@ export default function Questions({ examinationId }: { examinationId: string }) 
           <DialogHeader>
             <DialogTitle>{editing ? "Edit Question" : "Add Question"}</DialogTitle>
           </DialogHeader>
-          {children => children}
         </DialogContent>
       </Dialog>
     </div>

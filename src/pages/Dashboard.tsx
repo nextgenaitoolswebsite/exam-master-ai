@@ -115,61 +115,7 @@ export default function Dashboard() {
       const data = await api.getDashboardStats();
       setStats(data);
     } catch (err: any) {
-      // If API not available, use mock data for demo
-      console.warn("Dashboard API not available, using demo data", err.message);
-      setStats({
-        total_examinations: 12,
-        total_students: 156,
-        pending_sheets: 24,
-        completed_evaluations: 89,
-        pending_reviews: 6,
-        recent_examinations: [
-          {
-            id: "1",
-            name: "Mid Term - Mathematics",
-            institution: "Riverside High School",
-            class_grade: "Grade 10",
-            subject: "Mathematics",
-            exam_type: "mid_term",
-            exam_date: new Date().toISOString(),
-            duration_minutes: 90,
-            total_marks: 100,
-            passing_marks: 40,
-            academic_year: "2024-25",
-            created_by: "user-1",
-            organization_id: "org-1",
-            is_published: true,
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          },
-          {
-            id: "2",
-            name: "Final Term - English",
-            institution: "Riverside High School",
-            class_grade: "Grade 10",
-            subject: "English",
-            exam_type: "final_term",
-            exam_date: new Date().toISOString(),
-            duration_minutes: 120,
-            total_marks: 100,
-            passing_marks: 40,
-            academic_year: "2024-25",
-            created_by: "user-1",
-            organization_id: "org-1",
-            is_published: true,
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          },
-        ],
-        recent_activities: [],
-        evaluation_progress: [
-          { label: "Uploaded", value: 24 },
-          { label: "OCR Processing", value: 8 },
-          { label: "AI Grading", value: 15 },
-          { label: "Teacher Review", value: 6 },
-          { label: "Approved", value: 89 },
-        ],
-      });
+      toast({ title: "Error", description: err.message || "Failed to load dashboard", variant: "destructive" });
     } finally {
       setLoading(false);
     }

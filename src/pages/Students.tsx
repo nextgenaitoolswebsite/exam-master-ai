@@ -35,41 +35,7 @@ export default function Students() {
       const data = await api.getStudents({ search, limit: 50 });
       setStudents(data.data);
     } catch (err: any) {
-      console.warn("Using demo data", err.message);
-      setStudents([
-        {
-          id: "1",
-          organization_id: "org-1",
-          student_id: "STU001",
-          name: "Rahim Ahmed",
-          father_name: "Karim Ahmed",
-          mother_name: "Aisha Ahmed",
-          class_grade: "Grade 10",
-          section: "A",
-          roll_number: "101",
-          email: "rahim@school.edu",
-          phone: "+8801712345678",
-          photo_url: "",
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        },
-        {
-          id: "2",
-          organization_id: "org-1",
-          student_id: "STU002",
-          name: "Sumona Das",
-          father_name: "Ratan Das",
-          mother_name: "Priya Das",
-          class_grade: "Grade 10",
-          section: "A",
-          roll_number: "102",
-          email: "sumona@school.edu",
-          phone: "+8801712345679",
-          photo_url: "",
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        },
-      ]);
+      toast({ title: "Error", description: err.message || "Failed to load students", variant: "destructive" });
     } finally {
       setLoading(false);
     }
@@ -120,8 +86,7 @@ export default function Students() {
             onClick={() => setOpen(true)}
             className="bg-electric-blue-600 hover:bg-electric-blue-500 text-white shadow-lg shadow-electric-blue-500/25"
           >
-            <Plus className="w-4 h-4 mr-2" />
-            Add Student
+            <Plus className="w-4 h-4 mr-2" /> Add Student
           </Button>
         </div>
       </div>

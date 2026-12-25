@@ -32,7 +32,6 @@ const STATUS_OPTIONS = [
   { value: "needs_teacher_review", label: "Needs Teacher Review" },
   { value: "approved", label: "Approved" },
   { value: "rejected", label: "Rejected" },
-  { value: "failed", label: "Failed" },
 ];
 
 const STATUS_COLORS: Record<string, string> = {
@@ -67,51 +66,7 @@ export default function Results() {
       const data = await api.getAnswerSheets({ search, limit: 50 });
       setAnswerSheets(data.data);
     } catch (err: any) {
-      console.warn("Using demo data", err.message);
-      setAnswerSheets([
-        {
-          id: "1",
-          student_name: "Rahim Ahmed",
-          roll_number: "101",
-          examination_name: "Mid Term - Mathematics",
-          subject: "Mathematics",
-          status: "needs_teacher_review",
-          total_marks: 100,
-          marks_obtained: 78,
-          percentage: 78,
-          grade: "A",
-          pages: 4,
-          created_at: new Date().toISOString(),
-        },
-        {
-          id: "2",
-          student_name: "Sumona Das",
-          roll_number: "102",
-          examination_name: "Final Term - English",
-          subject: "English",
-          status: "ai_grading",
-          total_marks: 100,
-          marks_obtained: 0,
-          percentage: 0,
-          grade: "-",
-          pages: 3,
-          created_at: new Date().toISOString(),
-        },
-        {
-          id: "3",
-          student_name: "Karim Hassan",
-          roll_number: "103",
-          examination_name: "Mid Term - Mathematics",
-          subject: "Mathematics",
-          status: "approved",
-          total_marks: 100,
-          marks_obtained: 85,
-          percentage: 85,
-          grade: "A+",
-          pages: 4,
-          created_at: new Date().toISOString(),
-        },
-      ]);
+      toast({ title: "Error", description: err.message || "Failed to load answer sheets", variant: "destructive" });
     } finally {
       setLoading(false);
     }
@@ -174,8 +129,7 @@ export default function Results() {
               }}
               variant="outline"
             >
-              <Download className="w-4 h-4 mr-2" />
-              Export
+              <Download className="w-4 h-4 mr-2" /> Export
             </Button>
           </div>
         </div>
@@ -320,6 +274,7 @@ export default function Results() {
                   </div>
                 </div>
               </div>
+
               <div className="space-y-4">
                 <div className="space-y-2">
                   <Label>AI Awarded Marks</Label>

@@ -1,7 +1,6 @@
 // Neon Database Client (server-side only)
 // File: server/utils/db.ts
 // Always import sql explicitly in handlers: `import { sql } from '../../utils/db';`
-// — do not rely on Nitro auto-imports for the DB client.
 import { neon } from '@neondatabase/serverless';
 
 export const sql = neon(process.env.DATABASE_URL!);

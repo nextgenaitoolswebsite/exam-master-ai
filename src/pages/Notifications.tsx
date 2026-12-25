@@ -14,57 +14,9 @@ import { Badge } from "@/components/ui/badge";
 import { Bell, Clock, CheckCircle2, AlertCircle, Upload, FileText } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
-const NOTIFICATIONS = [
-  {
-    id: "1",
-    title: "Upload Completed",
-    message: "Answer sheet for Rahim Ahmed has been uploaded successfully",
-    type: "success",
-    icon: Upload,
-    time: "2 hours ago",
-    read: false,
-  },
-  {
-    id: "2",
-    title: "OCR Completed",
-    message: "OCR text extraction completed for Mid Term Mathematics answer sheet",
-    type: "info",
-    icon: FileText,
-    time: "5 hours ago",
-    read: false,
-  },
-  {
-    id: "3",
-    title: "AI Evaluation Completed",
-    message: "AI grading completed for Sumona Das - English Final Term",
-    type: "success",
-    icon: CheckCircle2,
-    time: "1 day ago",
-    read: true,
-  },
-  {
-    id: "4",
-    title: "Teacher Review Required",
-    message: "Answer sheet needs your review - Question 3 has low confidence",
-    type: "warning",
-    icon: AlertCircle,
-    time: "2 days ago",
-    read: false,
-  },
-  {
-    id: "5",
-    title: "Processing Failed",
-    message: "OCR failed for one page. Please re-scan or upload again.",
-    type: "error",
-    icon: AlertCircle,
-    time: "3 days ago",
-    read: true,
-  },
-];
-
 export default function Notifications() {
-  const [notifications, setNotifications] = useState(NOTIFICATIONS);
-  const [unreadCount, setUnreadCount] = useState(3);
+  const [notifications, setNotifications] = useState<any[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
   const { language } = useLanguage();
   const { toast } = useToast();
 
@@ -78,7 +30,7 @@ export default function Notifications() {
       setNotifications(data.data);
       setUnreadCount(data.data.filter((n: any) => !n.is_read).length);
     } catch (err: any) {
-      console.warn("Using demo data", err.message);
+      toast({ title: "Error", description: err.message || "Failed to load notifications", variant: "destructive" });
     }
   };
 
