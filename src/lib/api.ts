@@ -70,20 +70,18 @@ class ApiClient {
     });
 
     if (!response.ok) {
-          const errorData: ApiError = await response.json().catch(() => ({
-            message: "An error occurred",
-            status_code: response.status,
-            data: {},
-          }));
-          const message =
-            errorData.message ||
-            errorData.data?.message ||
-            errorData.statusMessage ||
-            errorData.status_message ||
-            response.statusText ||
-            "An error occurred";
-          throw new Error(message);
-        }
+      const errorData: ApiError = await response.json().catch(() => ({
+        message: "An error occurred",
+        status_code: response.status,
+      }));
+      const message =
+        errorData.message ||
+        errorData.statusMessage ||
+        errorData.status_message ||
+        response.statusText ||
+        "An error occurred";
+      throw new Error(message);
+    }
 
     return response.json();
   }
