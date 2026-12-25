@@ -201,8 +201,10 @@ export default function Questions({ examinationId }: { examinationId: string }) 
                     </SelectTrigger>
                     <SelectContent>
                       {QUESTION_TYPES.map((t) => (
-                        <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
-                      ))
+                        <SelectItem key={t.value} value={t.label}>
+                          {t.label}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>
