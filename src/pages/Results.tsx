@@ -1,212 +1,344 @@
-import { Search, Filter, CheckCircle2, Clock, AlertCircle, Edit2, RefreshCw, Download, FileText } from "lucide-react";
 import { useState, useEffect } from "react";
-import { jsPDF } from "jspdf";
-import { Button } from "@/components/ui/button";
-import { Table, TableHeader, TableBody, TableRow, TableCell, TableCaption } from "@/components/ui/table";
-import { useToast } from "@/hooks/use-toast";
+import { useLanguage } from "@/contexts/LanguageContext";
+import { useToast } from "@/components/ui/use-toast";
+import { t } from "@/lib/i18n";
 import { api } from "@/lib/api";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Search, Filter, CheckCircle2, Clock, AlertCircle, Edit2, RefreshCw, Download, FileText } from "lucide-react";
+import { Progress } from "@/components/ui/progress";
+
+const STATUS_OPTIONS = [
+  { value: "uploaded", label: "Uploaded" },
+  { value: "ocr_processing", label: "OCR Processing" },
+  { value: "ocr_review", label: "OCR Review" },
+  { value: "ready_for_grading", label: "Ready for Grading" },
+  { value: "ai_grading", label: "AI Grading" },
+  { value: "provisional_result", label: "Provisional Result" },
+  { value: "needs_teacher_review", label: "Needs Teacher Review" },
+  { value: "approved", label: "Approved" },
+  { value: "rejected", label: "Rejected" },
+];
+
+const STATUS_COLORS: Record<string, string> = {
+  uploaded: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200",
+  ocr_processing: "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-200",
+  ocr_review: "bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-200",
+  ready_for_grading: "bg-indigo-100 text-indigo-700 dark:bg-indigo-900 dark:text-indigo-200",
+  ai_grading: "bg-violet-100 text-violet-700 dark:bg-violet-900 dark:text-violet-200",
+  provisional_result: "bg-orange-100 text-orange-700 dark:bg-orange-900 dark:text-orange-200",
+  needs_teacher_review: "bg-rose-100 text-rose-700 dark:bg-rose-900 dark:text-rose-200",
+  approved: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-200",
+  rejected: "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-200",
+  failed: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200",
+};
 
 export default function Results() {
-  const [examinations, setExaminations] = useState<string[]>([]);
-  const [selectedExamination, setSelectedExamination] = useState<string | null>(null);
-  const [students, setStudents] = useState<Array<{ id: string; name: string; student_id: string }>>([]);
-  const [selectedStudents, setSelectedStudents] = useState<string[]>([]);
-  const [resultsData, setResultsData] = useState<any[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [exporting, setExporting] = useState(false);
+  const [answerSheets, setAnswerSheets] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [filterStatus, setFilterStatus] = useState("");
+  const [openReview, setOpenReview] = useState(false);
+  const [selectedSheet, setSelectedSheet] = useState<any>(null);
+  const { language } = useLanguage();
   const { toast } = useToast();
 
   useEffect(() => {
-    fetchExaminations();
-    fetchStudents();
+    loadAnswerSheets();
   }, []);
 
-  const fetchExaminations = async () => {
+  const loadAnswerSheets = async () => {
     try {
-      const response = await api.get("/api/examinations");
-      setExaminations(response.data.map((exam: any) => exam.id));
-    } catch (error) {
-      console.error("Failed to fetch examinations:", error);
-    }
-  };
-
-  const fetchStudents = async () => {
-    try {
-      const response = await api.get("/api/students");
-      setStudents(response.data);
-    } catch (error) {
-      console.error("Failed to fetch students:", error);
-    }
-  };
-
-  const handleExport = async () => {
-    if (!selectedExamination || selectedStudents.length === 0) {
-      toast({
-        title: "Error",
-        description: "Please select an examination and students",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    setExporting(true);
-    try {
-      const response = await api.post("/api/results/export", {
-        examinationId: selectedExamination,
-        studentIds: selectedStudents,
-      });
-
-      const pdf = new jsPDF();
-      const pageWidth = pdf.getPageWidth();
-      const margin = 20;
-      const usableWidth = pageWidth - margin * 2;
-
-      // Title
-      pdf.setFontSize(18);
-      pdf.setFont("helvetica", "bold");
-      pdf.text(`Mark Sheet - ${selectedExamination}`, margin, margin);
-
-      // Headers
-      const headers = ["Roll Number", "Student Name", "Total Marks", "Marks Obtained", "Percentage", "Grade"];
-      const headerY = margin + 10;
-
-      pdf.setFontSize(10);
-      pdf.setFont("helvetica", "bold");
-
-      let x = margin;
-      headers.forEach((header, index) => {
-        pdf.text(header, x, headerY);
-        x += usableWidth / headers.length;
-      });
-
-      // Data rows
-      pdf.setFontSize(9);
-      pdf.setFont("helvetica", "normal");
-
-      let rowY = headerY + 8;
-      resultsData.forEach((row: any, index: number) => {
-        if (rowY > pdf.getPageHeight() - margin) {
-          pdf.addPage();
-          rowY = margin + 10;
-        }
-
-        const x = margin;
-        const cells = [
-          row.roll_number || "",
-          row.student_name || "",
-          String(row.total_marks || ""),
-          String(row.marks_obtained || ""),
-          String(row.percentage || ""),
-          row.grade || "",
-        ];
-
-        let cellX = x;
-        cells.forEach((cell, cellIndex) => {
-          pdf.text(cell, cellX, rowY);
-          cellX += usableWidth / cells.length;
-        });
-
-        rowY += 7;
-      });
-
-      // Download link
-      pdf.save(`mark-sheet-${selectedExamination}.pdf`);
-    } catch (error) {
-      console.error("Export failed:", error);
-      toast({
-        title: "Export Failed",
-        description: "Unable to generate PDF. Please try again.",
-        variant: "destructive",
-      });
+      const data = await api.getAnswerSheets({ search, limit: 50 });
+      setAnswerSheets(data.data);
+    } catch (err: any) {
+      toast({ title: "Error", description: err.message || "Failed to load answer sheets", variant: "destructive" });
     } finally {
-      setExporting(false);
+      setLoading(false);
+    }
+  };
+
+  const filteredSheets = answerSheets.filter((sheet) => {
+    const matchesSearch = sheet.student_name.toLowerCase().includes(search.toLowerCase()) ||
+      sheet.roll_number.includes(search) ||
+      sheet.examination_name.toLowerCase().includes(search.toLowerCase());
+    const matchesStatus = !filterStatus || sheet.status === filterStatus;
+    return matchesSearch && matchesStatus;
+  });
+
+  const startGrading = async (id: string) => {
+    try {
+      await api.startGrading(id);
+      toast({ title: "Success", description: "AI grading started" });
+      loadAnswerSheets();
+    } catch (err: any) {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    }
+  };
+
+  const submitReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const formData = new FormData(e.currentTarget as HTMLFormElement);
+    const revisedMarks = parseInt(formData.get("revised_marks") as string);
+    const action = formData.get("action") as any;
+    const comments = formData.get("teacher_comments") as string;
+
+    try {
+      await api.submitTeacherReview({
+        question_evaluation_id: "eval-1",
+        revised_awarded_marks: revisedMarks,
+        teacher_comments: comments,
+        action,
+      });
+      toast({ title: "Success", description: "Review submitted" });
+      setOpenReview(false);
+      loadAnswerSheets();
+    } catch (err: any) {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
     }
   };
 
   return (
-    <div className="p-6">
-      <h1 className="text-2xl font-bold mb-6">Exam Results</h1>
-
-      <div className="mb-4">
-        <label className="font-medium mb-2 block">Select Examination:</label>
-        <select
-          value={selectedExamination || ""}
-          onChange={(e) => setSelectedExamination(e.target.value || null)}
-          className="border rounded px-3 py-2"
-        >
-          <option value="">-- Select Examination --</option>
-          {examinations.map((id) => (
-            <option key={id} value={id}>
-              Examination {id}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="mb-4">
-        <label className="font-medium mb-2 block">Select Students:</label>
-        <select
-          multiple
-          size={6}
-          value={selectedStudents.length > 0 ? selectedStudents : []}
-          onChange={(e) => setSelectedStudents(Array.from(e.target.selectedOptions).map((o: HTMLOptionElement) => o.value))}
-          className="border rounded w-full px-3 py-2"
-        >
-          {students.map((student) => (
-            <option key={student.id} value={student.id}>
-              {student.name} ({student.student_id})
-            </option>
-          ))}
-        </select>
-        <p className="text-sm text-muted-foreground mt-2">
-          Hold Ctrl (or Cmd) to select multiple students
-        </p>
-      </div>
-
-      <div className="mb-6" style={{ display: resultsData.length > 0 ? "block" : "none" }}>
-        <p className="text-sm text-muted-foreground mb-3">
-          {resultsData.length} results found for selected students
-        </p>
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableCell>Roll Number</TableCell>
-                <TableCell>Student Name</TableCell>
-                <TableCell>Total Marks</TableCell>
-                <TableCell>Marks Obtained</TableCell>
-                <TableCell>Percentage</TableCell>
-                <TableCell>Grade</TableCell>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {resultsData.map((row: any) => (
-                <TableRow key={row.id}>
-                  <TableCell>{row.roll_number || "-"}</TableCell>
-                  <TableCell>{row.student_name || "-"}</TableCell>
-                  <TableCell>{row.total_marks || "0"}</TableCell>
-                  <TableCell>{row.marks_obtained || "0"}</TableCell>
-                  <TableCell>{row.percentage || "0%"}</TableCell>
-                  <TableCell>{row.grade || "—"}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-            <TableCaption>
-              {resultsData.length} results
-            </TableCaption>
-          </Table>
+    <div className="min-h-screen bg-background p-4 pb-24">
+      <div className="mb-6">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-foreground">Results</h1>
+            <p className="text-muted-foreground text-sm">
+              Review AI evaluations and approve final results
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <Button
+              onClick={() => {
+                toast({ title: "Export", description: "PDF/Excel export requires backend configuration" });
+              }}
+              variant="outline"
+            >
+              <Download className="w-4 h-4 mr-2" /> Export
+            </Button>
+          </div>
         </div>
       </div>
 
-      <div className="flex items-center gap-3">
-        <Button onClick={handleExport} disabled={exporting} className="flex-1">
-          {exporting ? "Exporting..." : "Export PDF"}
-          <Download className="w-4 h-4 mr-2" />
-        </Button>
-        <span className="text-sm text-muted-foreground">
-          {selectedStudents.length} of {examinations.length > 0 ? "students selected" : "no students selected"}
-        </span>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <Input
+            placeholder="Search by student name, roll number, or exam"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="pl-10"
+          />
+        </div>
+        <Select value={filterStatus} onValueChange={setFilterStatus}>
+          <SelectTrigger>
+            <SelectValue placeholder="Filter by status" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="">All Statuses</SelectItem>
+            {STATUS_OPTIONS.map((s) => (
+              <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
+
+      <Card>
+        <CardContent>
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-20">Student</TableHead>
+                  <TableHead>Examination</TableHead>
+                  <TableHead className="text-center">Subject</TableHead>
+                  <TableHead className="text-center">Marks</TableHead>
+                  <TableHead className="text-center">Grade</TableHead>
+                  <TableHead className="text-center">Status</TableHead>
+                  <TableHead className="w-32 text-center">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredSheets.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
+                      No answer sheets found
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  filteredSheets.map((sheet) => (
+                    <TableRow key={sheet.id} className="hover:bg-muted transition-colors">
+                      <TableCell className="font-medium text-foreground">
+                        {sheet.student_name}
+                        <br />
+                        <span className="text-xs text-muted-foreground">Roll: {sheet.roll_number}</span>
+                      </TableCell>
+                      <TableCell className="text-sm text-foreground">{sheet.examination_name}</TableCell>
+                      <TableCell className="text-center text-sm text-muted-foreground">{sheet.subject}</TableCell>
+                      <TableCell className="text-center text-sm">
+                        {sheet.marks_obtained} / {sheet.total_marks}
+                      </TableCell>
+                      <TableCell className="text-center text-sm font-medium">
+                        {sheet.grade}
+                      </TableCell>
+                      <TableCell className="text-center">
+                        <Badge variant="secondary" className={STATUS_COLORS[sheet.status] || "bg-slate-100 text-slate-700"}>
+                          {sheet.status.replace(/_/g, " ").toUpperCase()}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-center">
+                        <div className="flex items-center justify-center gap-2">
+                          {sheet.status === "needs_teacher_review" && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => { setSelectedSheet(sheet); setOpenReview(true); }}
+                              className="p-2"
+                            >
+                              <Edit2 className="w-4 h-4" />
+                            </Button>
+                          )}
+                          {sheet.status === "failed" && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => startGrading(sheet.id)}
+                              className="p-2"
+                            >
+                              <RefreshCw className="w-4 h-4" />
+                            </Button>
+                          )}
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              toast({ title: "Marksheet", description: "Marksheet generation requires backend configuration" });
+                            }}
+                            className="p-2"
+                          >
+                            <FileText className="w-4 h-4" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Teacher Review Dialog */}
+      <Dialog open={openReview} onOpenChange={setOpenReview}>
+        <DialogTrigger asChild>
+          <Button variant="outline">Review</Button>
+        </DialogTrigger>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Teacher Review - {selectedSheet?.student_name}</DialogTitle>
+            <DialogDescription>
+              Review AI evaluation and approve or adjust marks
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={submitReview} className="space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="space-y-4">
+                <div className="bg-muted p-4 rounded-xl">
+                  <h3 className="text-xs font-medium text-muted-foreground mb-2">Original Answer Sheet</h3>
+                  <div className="aspect-video bg-gradient-to-br from-navy-900 to-navy-800 rounded-lg flex items-center justify-center">
+                    <FileText className="w-12 h-12 text-navy-400" />
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label>OCR Extracted Text</Label>
+                  <div className="bg-background border border-border rounded-lg p-3 h-32 overflow-y-auto text-sm text-foreground">
+                    The student answered question 1 by solving the quadratic equation...
+                    <br />
+                    Question 2: The student described the process of photosynthesis...
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <Label>AI Awarded Marks</Label>
+                  <div className="text-2xl font-bold text-foreground">
+                    {selectedSheet?.marks_obtained} / {selectedSheet?.total_marks}
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label>Confidence Score</Label>
+                  <div className="flex items-center gap-2">
+                    <Progress value={85} className="h-2" />
+                    <span className="text-sm text-muted-foreground">85%</span>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label>AI Explanation</Label>
+                  <div className="bg-muted p-3 rounded-lg text-sm text-foreground">
+                    The student demonstrated understanding of key concepts but missed step 3 in the calculation.
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Your Revised Marks</Label>
+              <Input
+                type="number"
+                name="revised_marks"
+                defaultValue={selectedSheet?.marks_obtained}
+                required
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label>Action</Label>
+              <Select name="action" defaultValue="approved">
+                <SelectTrigger>
+                  <SelectValue placeholder="Select action" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="approved">Approve Marks</SelectItem>
+                  <SelectItem value="marks_changed">Change Marks</SelectItem>
+                  <SelectItem value="rejected">Reject Evaluation</SelectItem>
+                  <SelectItem value="re_evaluation_requested">Request Re-evaluation</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Teacher Comments</Label>
+              <Textarea name="teacher_comments" placeholder="Add your comments..." rows={3} />
+            </div>
+
+            <DialogFooter>
+              <Button type="button" onClick={() => setOpenReview(false)} variant="outline">
+                Cancel
+              </Button>
+              <Button type="submit" className="bg-electric-blue-600 hover:bg-electric-blue-500 text-white">
+                Submit Review
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
