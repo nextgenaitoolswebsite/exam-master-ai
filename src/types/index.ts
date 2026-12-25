@@ -348,5 +348,7 @@ export interface PaginatedResponse<T> {
 export interface ApiError {
   message: string;
   status_code: number;
+  statusMessage?: string;
+  status_message?: string;
   errors?: Record<string, string[]>;
 }

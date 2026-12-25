@@ -61,7 +61,7 @@ export default defineHandler(async (event) => {
   // Log audit
   await sql`
     INSERT INTO audit_logs (user_id, action, entity_type, entity_id, new_values, created_at)
-    VALUES (${user.id}, 'register', 'auth', ${user.id}, '{"email": ${body.email}, "role": ${role}}', NOW())
+    VALUES (${user.id}, 'register', 'auth', ${user.id}, ${JSON.stringify({ email: body.email, role })}::jsonb, NOW())
   `;
 
   const token = `token_${user.id}_${Date.now()}`;

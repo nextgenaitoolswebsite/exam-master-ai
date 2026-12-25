@@ -74,7 +74,13 @@ class ApiClient {
         message: "An error occurred",
         status_code: response.status,
       }));
-      throw new Error(errorData.message || "An error occurred");
+      const message =
+        errorData.message ||
+        errorData.statusMessage ||
+        errorData.status_message ||
+        response.statusText ||
+        "An error occurred";
+      throw new Error(message);
     }
 
     return response.json();
